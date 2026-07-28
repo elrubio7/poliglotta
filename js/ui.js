@@ -434,6 +434,20 @@ const UI = {
         <div class="muto-s" style="margin-top:8px">Verde = piano completato</div>
       </div>`;
 
+    /* aggiornamento disponibile: prima di ogni altro avviso */
+    if (App.aggiornamentoDisponibile()) {
+      const box = U.el('div', {
+        class: 'scheda', style: 'border-color:var(--accento);background:rgba(76,194,255,.08)',
+        html: `<b>⬆︎ C'è la versione ${U.esc(App.versioneOnline)}</b>
+               <div class="muto-s" style="margin-top:6px">Stai usando la ${DB.BUILD}.
+               I progressi non si toccano: si aggiornano solo i file dell'app.</div>`,
+      });
+      const b = U.el('button', { class: 'bottone' }, 'Aggiorna adesso');
+      b.addEventListener('click', () => App.cercaAggiornamenti());
+      box.appendChild(b);
+      U.q('#avviso', s).appendChild(box);
+    }
+
     const av = UI.avvisoVoce();
     if (av) U.q('#avviso', s).appendChild(av);
 

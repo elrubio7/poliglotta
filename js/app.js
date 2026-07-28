@@ -74,6 +74,11 @@ const App = {
     App.vai('casa');
     App.registraSW();
     App.proteggiDati();
+    /* se il sito ha una versione più nuova, lo scopro e ridisegno la casa
+       con l'avviso: meglio saperlo subito che chiedersi perché non cambia */
+    App.controllaVersione().then(() => {
+      if (App.aggiornamentoDisponibile() && App.tab === 'casa') UI.casa();
+    });
   },
 
   /* ---------- funziona anche senza internet ---------- */
@@ -102,16 +107,63 @@ const App = {
     });
   },
 
+  /* Confronto la versione che sto eseguendo con quella pubblicata sul sito,
+     chiedendo il file al server senza passare da nessuna cache. Se non
+     coincidono te lo dico in chiaro invece di lasciartelo indovinare. */
+  versioneOnline: null,
+
+  controllaVersione() {
+    if (App.inSviluppo() || !navigator.onLine) return Promise.resolve(null);
+    return fetch('sw.js', { cache: 'no-store' })
+      .then(r => r.text())
+      .then(testo => {
+        const m = testo.match(/VERSIONE\s*=\s*'poliglotta-([\d.]+)'/);
+        App.versioneOnline = m ? m[1] : null;
+        return App.versioneOnline;
+      })
+      .catch(() => null);
+  },
+
+  /* true se sul sito c'è qualcosa di più recente di quello che stai usando */
+  aggiornamentoDisponibile() {
+    return !!(App.versioneOnline && App.versioneOnline !== DB.BUILD);
+  },
+
+  /* Aggiornamento a prova di testardaggine: chiedo al service worker di
+     rinnovarsi e, se dopo un attimo non è successo niente ma il sito ha
+     davvero una versione diversa, butto via le cache e ricarico a mano.
+     Meglio un secondo di attesa in più che restare bloccati su una
+     versione vecchia senza capire perché. */
   cercaAggiornamenti() {
-    if (!('serviceWorker' in navigator)) return U.brindisi('Non disponibile qui');
     U.brindisi('Cerco aggiornamenti…');
-    navigator.serviceWorker.getRegistration().then(reg => {
-      if (!reg) return U.brindisi('Nessun aggiornamento');
-      reg.update().then(() => {
-        if (reg.waiting) reg.waiting.postMessage('aggiorna-subito');
-        else U.brindisi('Sei già all\'ultima versione');
-      });
-    }).catch(() => U.brindisi('Non ci sono riuscito'));
+
+    const ricaricaDaCapo = () => {
+      caches.keys()
+        .then(k => Promise.all(k.map(x => caches.delete(x))))
+        .catch(() => {})
+        .then(() => location.reload());
+    };
+
+    App.controllaVersione().then(() => {
+      if (!('serviceWorker' in navigator)) {
+        return App.aggiornamentoDisponibile() ? ricaricaDaCapo()
+          : U.brindisi('Sei già all\'ultima versione');
+      }
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (!reg) return ricaricaDaCapo();
+        reg.update()
+          .then(() => { if (reg.waiting) reg.waiting.postMessage('aggiorna-subito'); })
+          .catch(() => {})
+          .then(() => {
+            /* il ricaricamento automatico scatta da 'controllerchange';
+               se dopo due secondi siamo ancora qui, forzo io */
+            setTimeout(() => {
+              if (App.aggiornamentoDisponibile()) ricaricaDaCapo();
+              else U.brindisi('Sei già all\'ultima versione');
+            }, 2000);
+          });
+      }).catch(() => ricaricaDaCapo());
+    });
   },
 
   /* ---------- copia di sicurezza dei progressi ---------- */

@@ -1,6 +1,6 @@
 'use strict';
 /* Service worker: dopo il primo caricamento l'app funziona senza internet. */
-const VERSIONE = 'poliglotta-2.1.0';
+const VERSIONE = 'poliglotta-2.2.0';
 const FILES = [
   './',
   './index.html',
@@ -53,9 +53,45 @@ self.addEventListener('message', e => {
   if (e.data === 'aggiorna-subito') self.skipWaiting();
 });
 
+/* ============================================================
+   Strategia: PRIMA LA RETE, la copia locale come rete di salvataggio.
+
+   La versione precedente faceva il contrario (prima la cache) e il
+   risultato era che dopo un aggiornamento il telefono continuava a
+   mostrare i file vecchi finché il service worker non si accorgeva da
+   solo del cambio: "ma non si è aggiornato" era una lamentela legittima.
+
+   Così invece, se hai rete, vedi sempre l'ultima versione; se non ce
+   l'hai, l'app funziona identica con l'ultima copia scaricata.
+   Il tetto di 4 secondi evita che una rete pessima blocchi l'avvio.
+   ============================================================ */
+const ATTESA_MAX = 4000;
+
+function dallaRete(req) {
+  return new Promise((risolvi, rifiuta) => {
+    const timer = setTimeout(() => rifiuta(new Error('lenta')), ATTESA_MAX);
+    fetch(req).then(risposta => {
+      clearTimeout(timer);
+      /* tengo da parte la copia buona per quando sarai offline */
+      if (risposta && risposta.ok && risposta.type === 'basic') {
+        const copia = risposta.clone();
+        caches.open(VERSIONE).then(c => c.put(req, copia)).catch(() => {});
+      }
+      risolvi(risposta);
+    }).catch(err => { clearTimeout(timer); rifiuta(err); });
+  });
+}
+
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;   // roba di terzi: non me ne occupo
+
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request))
+    dallaRete(e.request).catch(() =>
+      caches.match(e.request, { ignoreSearch: true }).then(r =>
+        r || caches.match('./index.html')            // pagina chiesta e non in cache
+      )
+    )
   );
 });
