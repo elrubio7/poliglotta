@@ -184,7 +184,7 @@ DB.reg({
         { t: 'la candidature', it: 'la candidatura', ipa: 'la candidatIUr', ex: 'J\'ai envoyé ma candidature.', exIt: 'Ho inviato la mia candidatura.' },
         { t: 'apprendre', it: 'imparare', ipa: 'aprAndr', ex: 'J\'apprends l\'allemand.', exIt: 'Sto imparando il tedesco.' },
         { t: "l'examen", it: 'l\'esame', ipa: 'legsamAn', ex: 'J\'ai réussi l\'examen.', exIt: 'Ho superato l\'esame.' },
-        { t: 'réussir', it: 'riuscire, superare', ipa: 'reiusÌr', ex: 'Elle a réussi avec une bonne note.', exIt: 'Ha superato con un buon voto.' },
+        { t: 'le stage', it: 'il tirocinio', ipa: 'le stÀj', ex: 'Elle a fait un stage de six mois.', exIt: 'Ha fatto un tirocinio di sei mesi.' },
         { t: "l'expérience", it: 'l\'esperienza', ipa: 'lexperiAns', ex: 'Il a beaucoup d\'expérience.', exIt: 'Ha molta esperienza.' },
         { t: 'être responsable de', it: 'essere responsabile di', ipa: 'Etr responsAbl de', ex: 'Qui est responsable de ça ?', exIt: 'Chi è responsabile di questo?' },
         { t: 'les heures supplémentaires', it: 'gli straordinari', ipa: 'les Ör siuplemantEr', ex: 'J\'ai fait beaucoup d\'heures supplémentaires.', exIt: 'Ho fatto molti straordinari.' },

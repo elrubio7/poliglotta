@@ -1,6 +1,6 @@
 'use strict';
 /* Service worker: dopo il primo caricamento l'app funziona senza internet. */
-const VERSIONE = 'poliglotta-1.0.0';
+const VERSIONE = 'poliglotta-2.0.0';
 const FILES = [
   './',
   './index.html',
@@ -12,8 +12,14 @@ const FILES = [
   './js/data-es.js',
   './js/data-de.js',
   './js/data-fr.js',
+  './js/data-en2.js',
+  './js/data-es2.js',
+  './js/data-de2.js',
+  './js/data-fr2.js',
   './js/store.js',
   './js/srs.js',
+  './js/cloze.js',
+  './js/piano.js',
   './js/speech.js',
   './js/ui.js',
   './js/app.js',

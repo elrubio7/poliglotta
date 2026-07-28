@@ -116,23 +116,26 @@ const Srs = {
       .sort((a, b) => a.ordineUnita - b.ordineUnita);
   },
 
-  /* quante carte restano da fare oggi per centrare l'obiettivo */
+  /* quante carte restano da fare oggi per centrare il piano */
   restaOggi() {
-    return Math.max(0, Store.imp().obiettivo - Store.fatteOggi());
+    const p = Piano.passi().find(x => x.id === 'parole');
+    return p ? p.resta : 0;
   },
 
-  /* La sessione del giorno: prima i ripassi (sono il valore vero della
-     ripetizione dilazionata), poi riempio con parole nuove. */
+  /* La sessione del giorno.
+
+     Prima i ripassi scaduti: sono il valore vero della ripetizione
+     dilazionata, e hanno sempre la precedenza. Solo lo spazio che avanza
+     viene riempito con parole nuove — così man mano che l'archivio cresce
+     le parole nuove rallentano da sole, senza bisogno di limiti artificiali.
+
+     Il totale è esattamente la quota del piano: se la casa promette venti
+     carte, qui ne devono arrivare venti. */
   sessioneGiornaliera(quante) {
-    const tetto = quante || Store.imp().obiettivo;
-    const dov = Srs.dovute();
-    const lista = dov.slice(0, tetto);
+    const tetto = quante || Piano.ritmo().parole;
+    const lista = Srs.dovute().slice(0, tetto);
     if (lista.length < tetto) {
-      const spazio = tetto - lista.length;
-      /* non più di metà sessione di roba nuova: studiare 20 parole mai
-         viste tutte insieme è il modo migliore per dimenticarle tutte */
-      const maxNuove = Math.max(3, Math.ceil(tetto / 2));
-      lista.push(...Srs.nuoveDisponibili().slice(0, Math.min(spazio, maxNuove)));
+      lista.push(...Srs.nuoveDisponibili().slice(0, tetto - lista.length));
     }
     return U.mescola(lista);
   },
@@ -165,6 +168,65 @@ const Srs = {
       if (c.d <= oggi) dovute++;
     }
     return { totale: parole.length, nuove, imparo, sapute, dovute, xp: l.xp };
+  },
+
+  /* =========================================================
+     Il motore vale per QUALSIASI cosa, non solo per le parole.
+     Frasi, esercizi di grammatica e riduzioni hanno un id unico
+     e finiscono nello stesso archivio: così quello che sbagli
+     torna, e quello che sai smette di tornare.
+     ========================================================= */
+
+  /* una cosa è "da fare oggi" se non l'hai mai vista o se è scaduta */
+  daFare(id) {
+    const c = Srs.scheda(id);
+    return !c || c.d <= U.oggi();
+  },
+
+  /* quanto è urgente: più basso = prima. Mai visto = 1, scaduto = 0,
+     già saputo = 2 più l'intervallo (quello che sai bene sta in fondo) */
+  urgenza(id) {
+    const c = Srs.scheda(id);
+    if (!c) return 1;
+    if (c.d <= U.oggi()) return 0 - Math.min(30, U.giorniTra(c.d, U.oggi()) / 100);
+    return 2 + Math.min(1, c.i / 365);
+  },
+
+  /* sceglie i prossimi n elementi da una lista qualsiasi, i più urgenti
+     per primi ma mescolati fra loro perché la sessione non sia sempre uguale */
+  scegli(lista, quanti, prendiId) {
+    const id = prendiId || (x => x.id);
+    const conUrgenza = lista.map(x => ({ x, u: Srs.urgenza(id(x)) }));
+    /* mescolo prima, poi ordino: a parità di urgenza l'ordine cambia ogni volta */
+    return U.mescola(conUrgenza)
+      .sort((a, b) => a.u - b.u)
+      .slice(0, quanti || lista.length)
+      .map(o => o.x);
+  },
+
+  /* dopo una risposta automatica (giusto/sbagliato) do il voto al posto tuo:
+     giusto e senza esitazione = Facile, giusto = Bene, sbagliato = Di nuovo */
+  autoVoto(id, giusto, brillante) {
+    return Srs.applica(id, giusto ? (brillante ? 3 : 2) : 0);
+  },
+
+  /* quanti elementi di una lista sono da fare oggi */
+  contaDaFare(lista, prendiId) {
+    const id = prendiId || (x => x.id);
+    return lista.reduce((n, x) => n + (Srs.daFare(id(x)) ? 1 : 0), 0);
+  },
+
+  /* riepilogo di una lista qualsiasi: mai visti / in corso / saputi */
+  statoLista(lista, prendiId) {
+    const id = prendiId || (x => x.id);
+    let nuovi = 0, corso = 0, saputi = 0;
+    for (const x of lista) {
+      const c = Srs.scheda(id(x));
+      if (!c) nuovi++;
+      else if (c.i >= 21) saputi++;
+      else corso++;
+    }
+    return { nuovi, corso, saputi, totale: lista.length };
   },
 
   /* stato di completamento di un'unità: 0..1 */

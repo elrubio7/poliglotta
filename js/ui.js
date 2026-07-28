@@ -21,13 +21,33 @@ const UI = {
 
   titolo(t) { U.q('#titolo-schermata').textContent = t; },
 
-  tagLivello(liv) {
-    return `<span class="tag ${liv.toLowerCase()}">${liv}</span>`;
-  },
+  tagLivello(liv) { return `<span class="tag ${liv.toLowerCase()}">${liv}</span>`; },
 
   barra(frazione) {
     const pc = Math.round(U.clamp(frazione, 0, 1) * 100);
     return `<div class="barra-prog"><i style="width:${pc}%"></i></div>`;
+  },
+
+  /* piastra cliccabile: emoji + titolo + sottotitolo + coda */
+  piastra(o) {
+    const b = U.el('button', { class: 'piastra' + (o.spenta ? ' spenta' : '') }, [
+      U.el('span', { class: 'emo' }, o.emo),
+      U.el('span', { class: 'cresci' }, [
+        U.el('div', { class: 'tit' }, o.tit),
+        o.sot ? U.el('div', { class: 'sot' }, o.sot) : null,
+        o.barra != null ? U.el('div', {
+          class: 'barra-prog sottile', style: 'margin-top:8px',
+          html: `<i style="width:${Math.round(U.clamp(o.barra, 0, 1) * 100)}%"></i>`,
+        }) : null,
+      ]),
+      o.coda != null
+        ? (typeof o.coda === 'string'
+            ? U.el('span', { class: 'frecc' }, o.coda)
+            : o.coda)
+        : U.el('span', { class: 'frecc' }, '›'),
+    ]);
+    if (o.vai) b.addEventListener('click', o.vai);
+    return b;
   },
 
   /* Avviso quando nel sistema non c'è una voce per questa lingua: senza,
@@ -35,9 +55,9 @@ const UI = {
      la pronuncia sbagliata. Restituisce null se è tutto a posto. */
   avvisoVoce() {
     if (!('speechSynthesis' in window)) return null;
-    if (!Voce.voci.length) return null;           // elenco non ancora arrivato
+    if (!Voce.voci.length) return null;
     const def = Store.def();
-    if (Voce.vocePer(def.tag)) return null;       // c'è, tutto bene
+    if (Voce.vocePer(def.tag)) return null;
 
     return U.el('div', {
       class: 'scheda', style: 'border-color:#5a4a1f;background:rgba(255,204,77,.08)',
@@ -54,12 +74,10 @@ const UI = {
     });
   },
 
-  /* bottone che pronuncia un testo */
   bottoneVoce(testo, opz) {
     const o = opz || {};
     const b = U.el('button', {
-      class: 'voce-btn' + (o.piccolo ? ' piccolo' : ''),
-      'aria-label': 'Ascolta',
+      class: 'voce-btn' + (o.piccolo ? ' piccolo' : ''), 'aria-label': 'Ascolta',
     }, o.lento ? '🐢' : '🔊');
     b.addEventListener('click', e => {
       e.stopPropagation();
@@ -68,120 +86,389 @@ const UI = {
     return b;
   },
 
+  /* coppia di bottoni audio (normale + lento) dentro un contenitore */
+  audioDoppio(testo, opz) {
+    const box = U.el('div', { class: 'centro', style: (opz && opz.stile) || 'margin-top:14px' });
+    box.appendChild(UI.bottoneVoce(testo, opz));
+    const lento = UI.bottoneVoce(testo, Object.assign({}, opz, { lento: true }));
+    lento.style.marginLeft = '12px';
+    box.appendChild(lento);
+    return box;
+  },
+
   /* =========================================================
-     CASA
+     AVVIO GUIDATO — prima apertura: lingua, livello, ritmo
+     ========================================================= */
+  avvio(passo) {
+    const s = UI.pulisci();
+    UI.titolo('Benvenuto');
+    App.indietro = null;
+    U.q('#barra-basso').classList.add('nascosto');
+    UI._avvio = UI._avvio || {};
+
+    if (passo === 'lingua' || !passo) return UI.avvioLingua(s);
+    if (passo === 'livello') return UI.avvioLivello(s);
+    if (passo === 'ritmo')   return UI.avvioRitmo(s);
+  },
+
+  avvioLingua(s) {
+    s.innerHTML = `
+      <div class="centro" style="padding:14px 0 4px">
+        <div style="font-size:52px;line-height:1">🌍</div>
+        <h1 style="margin:12px 0 6px;font-size:26px">Da quale lingua partiamo?</h1>
+        <div class="muto">Le altre restano lì: potrai aggiungerle quando vuoi,
+        con progressi tenuti separati.</div>
+      </div>
+      <div id="lista" style="margin-top:20px"></div>`;
+
+    const lista = U.q('#lista', s);
+    DB.ordine.forEach(cod => {
+      const def = DB.lingue[cod];
+      const n = def.unita.reduce((a, u) => a + u.parole.length, 0);
+      const b = U.el('button', { class: 'lingua-riga' }, [
+        U.el('span', { class: 'band' }, def.bandiera),
+        U.el('span', { class: 'cresci' }, [
+          U.el('div', { style: 'font-weight:700;font-size:18px' }, def.nome),
+          U.el('div', { class: 'muto-s' }, `${n} parole · ${def.frasi.length} frasi · ${def.gram.length} esercizi`),
+        ]),
+        U.el('span', { class: 'frecc' }, '›'),
+      ]);
+      b.addEventListener('click', () => {
+        UI._avvio.cod = cod;
+        Store.cambiaLingua(cod);
+        U.q('#btn-lingua').textContent = def.bandiera;
+        UI.avvio('livello');
+      });
+      lista.appendChild(b);
+    });
+  },
+
+  avvioLivello(s) {
+    const def = Store.def();
+    s.innerHTML = `
+      <div class="centro" style="padding:14px 0 4px">
+        <div style="font-size:52px;line-height:1">${def.bandiera}</div>
+        <h1 style="margin:12px 0 6px;font-size:26px">A che punto sei con ${def.nome.toLowerCase()}?</h1>
+        <div class="muto">Serve solo a decidere da dove pescare le parole nuove.
+        Potrai cambiarlo quando vuoi.</div>
+      </div>
+      <div id="scelte" style="margin-top:20px"></div>
+      <button class="bottone calmo" id="btn-test">🧭 Non lo so: fammi un test rapido</button>`;
+
+    const scelte = U.q('#scelte', s);
+    DB.sceltaLivello.forEach(o => {
+      const b = U.el('button', { class: 'opzione', style: 'padding:16px' }, [
+        U.el('div', { style: 'font-weight:700;font-size:17px' }, `${o.tit} ${UI.tagLivelloTesto(o.liv)}`),
+        U.el('div', { class: 'muto-s', style: 'font-weight:400;margin-top:2px' }, o.sot),
+      ]);
+      b.addEventListener('click', () => {
+        Store.lingua().partenza = o.liv;
+        Store.salva();
+        UI.avvio('ritmo');
+      });
+      scelte.appendChild(b);
+    });
+
+    U.q('#btn-test', s).addEventListener('click', () => UI.test());
+  },
+
+  tagLivelloTesto(liv) { return liv; },
+
+  avvioRitmo(s) {
+    const def = Store.def();
+    s.innerHTML = `
+      <div class="centro" style="padding:14px 0 4px">
+        <div style="font-size:52px;line-height:1">⏱️</div>
+        <h1 style="margin:12px 0 6px;font-size:26px">Quanto tempo al giorno?</h1>
+        <div class="muto">Su questo costruisco il piano quotidiano. Meglio poco tutti
+        i giorni che tanto una volta a settimana.</div>
+      </div>
+      <div id="scelte" style="margin-top:20px"></div>`;
+
+    const scelte = U.q('#scelte', s);
+    DB.ritmi.forEach(r => {
+      const b = U.el('button', { class: 'opzione', style: 'padding:16px' }, [
+        U.el('div', { style: 'font-weight:700;font-size:17px' }, `${r.tit} — ${r.sot}`),
+        U.el('div', { class: 'muto-s', style: 'font-weight:400;margin-top:2px' },
+          `${r.parole} parole · ${r.ascolto} ascolti · ${r.voce} letture · ${r.gram} esercizi`),
+      ]);
+      b.addEventListener('click', () => {
+        Store.imp().minuti = r.min;
+        Store.imp().lingueAttive = [Store.cod()];
+        Store.stato.avviato = true;
+        Store.salva();
+        U.q('#barra-basso').classList.remove('nascosto');
+        U.brindisi(`Si comincia con ${def.nome.toLowerCase()} 🎯`, 3000);
+        App.vai('casa');
+      });
+      scelte.appendChild(b);
+    });
+  },
+
+  /* --------- test di piazzamento --------- */
+  test() {
+    const def = Store.def();
+    /* tre domande a scelta per livello, dalla più facile alla più difficile */
+    const lista = [];
+    DB.livelli.forEach(liv => {
+      const q = def.gram.filter(g => g.tipo === 'scelta' && g.livello === liv);
+      lista.push(...U.mescola(q).slice(0, 3));
+    });
+    if (lista.length < 4) { U.brindisi('Test non disponibile'); return UI.avvio('livello'); }
+
+    UI.sessT = { lista, i: 0, giuste: {}, risposto: false };
+    DB.livelli.forEach(l => { UI.sessT.giuste[l] = 0; });
+    App.indietro = () => { UI.sessT = null; UI.avvio('livello'); };
+    UI.disegnaTest();
+  },
+
+  disegnaTest() {
+    const S = UI.sessT;
+    if (!S) return;
+    if (S.i >= S.lista.length) return UI.esitoTest();
+
+    const s = UI.pulisci();
+    UI.titolo('Test di piazzamento');
+    const e = S.lista[S.i];
+
+    s.innerHTML = `
+      <div class="testa-esercizio">
+        ${UI.barra(S.i / S.lista.length)}
+        <span class="conta">${S.i + 1}/${S.lista.length}</span>
+      </div>
+      <div class="scheda">
+        <div class="muto-s" style="margin-bottom:8px">Completa la frase — se non lo sai, tira a indovinare</div>
+        <div style="font-size:19px;font-weight:700;line-height:1.5">${U.esc(e.domanda)}</div>
+      </div>
+      <div id="corpo"></div>`;
+
+    const corpo = U.q('#corpo', s);
+    e.opzioni.forEach((testo, idx) => {
+      const b = U.el('button', { class: 'opzione' }, testo);
+      b.addEventListener('click', () => {
+        if (S.risposto) return;
+        S.risposto = true;
+        if (idx === e.giusta) S.giuste[e.livello]++;
+        S.i++; S.risposto = false;
+        UI.disegnaTest();
+      });
+      corpo.appendChild(b);
+    });
+  },
+
+  esitoTest() {
+    const S = UI.sessT;
+    /* il livello è l'ultimo scalino superato senza interruzioni:
+       due risposte giuste su tre bastano per considerarlo acquisito */
+    let consigliato = 'A1';
+    for (const l of DB.livelli) {
+      if ((S.giuste[l] || 0) >= 2) consigliato = l;
+      else break;   // il primo scalino che non reggi ferma la salita
+    }
+
+    UI.sessT = null;
+    const s = UI.pulisci();
+    UI.titolo('Risultato');
+    App.indietro = null;
+
+    s.innerHTML = `
+      <div class="festa">
+        <div class="grande">🧭</div>
+        <h2>Livello ${consigliato}</h2>
+        <div class="muto">${DB.descrizioneLivello[consigliato]}</div>
+      </div>
+      <div class="scheda">
+        ${DB.livelli.map(l => `<div class="riga" style="padding:6px 0">
+          <div class="cresci">${UI.tagLivello(l)} ${DB.descrizioneLivello[l]}</div>
+          <b>${S.giuste[l] || 0}/3</b></div>`).join('')}
+      </div>
+      <button class="bottone" id="ok">Parti da ${consigliato}</button>
+      <button class="bottone fantasma" id="altro">Scelgo io il livello</button>`;
+
+    U.q('#ok', s).addEventListener('click', () => {
+      Store.lingua().partenza = consigliato;
+      Store.salva();
+      Store.stato.avviato ? App.vai('casa') : UI.avvio('ritmo');
+    });
+    U.q('#altro', s).addEventListener('click', () =>
+      Store.stato.avviato ? UI.impostazioni() : UI.avvio('livello'));
+  },
+
+  /* =========================================================
+     CASA — il piano del giorno
      ========================================================= */
   casa() {
+    if (!Store.stato.avviato) return UI.avvio('lingua');
     const s = UI.pulisci();
-    UI.titolo('Poliglotta');
+    UI.titolo('Oggi');
     App.indietro = null;
+    U.q('#barra-basso').classList.remove('nascosto');
+
     const def = Store.def();
-    const r = Srs.riepilogo();
-    const fatte = Store.fatteOggi();
-    const obiettivo = Store.imp().obiettivo;
+    const l = Store.lingua();
+    const passi = Piano.passi();
+    const avanti = Piano.avanzamento();
+    const finito = Piano.completato();
     const streak = Store.streakVera();
 
     s.innerHTML = `
+      <div id="striscia"></div>
+
       <div class="eroe">
-        <div class="lingua-grande">${def.bandiera}</div>
-        <h1>${def.nome}</h1>
-        <div class="muto">${DB.descrizioneLivello[Store.lingua().partenza] || ''}</div>
-        <div style="margin-top:14px">
-          ${UI.barra(obiettivo ? fatte / obiettivo : 0)}
-          <div class="muto-s" style="margin-top:6px">
-            ${fatte} di ${obiettivo} carte oggi${fatte >= obiettivo ? ' — obiettivo centrato ✅' : ''}
+        <div class="riga">
+          <div class="cresci">
+            <div class="muto-s">${Piano.saluto()}</div>
+            <h1>${def.bandiera} ${def.nome} · ${l.partenza}</h1>
           </div>
+          <div class="anello" id="anello"></div>
+        </div>
+        <div style="margin-top:14px">
+          ${UI.barra(avanti)}
+          <div class="muto-s" style="margin-top:6px">${Piano.statoInBreve()}</div>
         </div>
       </div>
 
+      <div id="azione"></div>
+
+      <h2 class="sezione">Il piano di oggi</h2>
+      <div id="passi"></div>
+
+      <h2 class="sezione">A che punto sei</h2>
       <div class="griglia-4">
         <div class="dato"><div class="num">${streak}🔥</div><div class="eti">giorni di fila</div></div>
-        <div class="dato"><div class="num">${r.dovute}</div><div class="eti">da ripassare</div></div>
-        <div class="dato"><div class="num">${r.sapute}</div><div class="eti">parole sapute</div></div>
-        <div class="dato"><div class="num">${r.xp}</div><div class="eti">punti totali</div></div>
-      </div>
-
-      <h2 class="sezione">Allenamento di oggi</h2>
-      <div id="piastre"></div>
-
-      <h2 class="sezione">Progressi</h2>
-      <div class="scheda">
-        <div class="riga" style="margin-bottom:10px">
-          <div class="cresci"><b>${r.totale} parole</b> nel corso</div>
-          <button class="bottone fantasma" id="btn-elenco" style="width:auto;margin:0;padding:8px 12px;font-size:13px">Elenco</button>
-        </div>
-        ${UI.barra((r.sapute + r.imparo * 0.4) / Math.max(1, r.totale))}
-        <div class="muto-s" style="margin-top:8px">
-          ${r.sapute} sapute · ${r.imparo} in apprendimento · ${r.nuove} mai viste
-        </div>
+        <div class="dato"><div class="num">${l.giorniCompleti || 0}</div><div class="eti">piani completati</div></div>
+        <div class="dato"><div class="num">${Srs.riepilogo().sapute}</div><div class="eti">parole sapute</div></div>
+        <div class="dato"><div class="num">${l.xp}</div><div class="eti">punti</div></div>
       </div>
       <div id="settimana"></div>
+      <div id="avviso"></div>
 
       <h2 class="sezione">Altro</h2>
-      <div id="altro"></div>
-    `;
+      <div id="altro"></div>`;
 
-    /* --- le quattro attività --- */
-    const piastre = U.q('#piastre', s);
-    const voci = [
-      { emo: '🗂️', tit: 'Ripasso del giorno', sot: r.dovute ? `${r.dovute} da ripassare, poi parole nuove` : 'Parole nuove e ripassi', badge: Srs.restaOggi(), vai: () => UI.studio({ carte: Srs.sessioneGiornaliera() }) },
-      { emo: '🎧', tit: 'Ascolto', sot: 'Capire senza leggere', badge: 0, vai: () => UI.ascolto() },
-      { emo: '🎙️', tit: 'Pronuncia', sot: Voce.puoAscoltare() ? 'Parla, il telefono ti corregge' : 'Non disponibile su questo browser', badge: 0, vai: () => UI.pronuncia() },
-      { emo: '📐', tit: 'Grammatica', sot: 'Costruire le frasi giuste', badge: 0, vai: () => UI.grammatica() },
-    ];
-    for (const v of voci) {
-      const b = U.el('button', { class: 'piastra' }, [
-        U.el('span', { class: 'emo' }, v.emo),
-        U.el('span', { class: 'cresci' }, [
-          U.el('div', { class: 'tit' }, v.tit),
-          U.el('div', { class: 'sot' }, v.sot),
-        ]),
-        v.badge > 0 ? U.el('span', { class: 'pallino' }, String(v.badge)) : U.el('span', { class: 'frecc' }, '›'),
-      ]);
-      b.addEventListener('click', v.vai);
-      piastre.appendChild(b);
+    /* --- anello di completamento --- */
+    const gradi = Math.round(avanti * 360);
+    U.q('#anello', s).innerHTML = `
+      <div class="anello-torta" style="background:conic-gradient(var(--accento) ${gradi}deg, var(--pannello-2) 0)">
+        <span>${finito ? '✓' : Math.round(avanti * 100) + '%'}</span>
+      </div>`;
+
+    /* --- striscia delle lingue attive --- */
+    const attive = Piano.lingueAttive();
+    if (attive.length > 1) {
+      const str = U.el('div', { class: 'striscia' });
+      attive.forEach(cod => {
+        const d = DB.lingue[cod];
+        const av = Piano.avanzamentoDi(cod);
+        const b = U.el('button', {
+          class: 'chip-lingua' + (cod === Store.cod() ? ' scelta' : ''),
+        }, [
+          U.el('span', { style: 'font-size:19px' }, d.bandiera),
+          U.el('span', {}, d.nome),
+          U.el('span', { class: 'mini-anello', style:
+            `background:conic-gradient(var(--ok) ${Math.round(av * 360)}deg, var(--bordo) 0)` }),
+        ]);
+        b.addEventListener('click', () => {
+          Store.cambiaLingua(cod);
+          U.q('#btn-lingua').textContent = d.bandiera;
+          UI.casa();
+        });
+        str.appendChild(b);
+      });
+      U.q('#striscia', s).appendChild(str);
     }
+
+    /* --- il bottone grande: continua da dove sei --- */
+    const azione = U.q('#azione', s);
+    if (finito) {
+      azione.innerHTML = `<div class="scheda centro" style="border-color:#1f5a45;background:rgba(56,211,159,.08)">
+        <div style="font-size:38px">🎉</div>
+        <b style="display:block;margin-top:6px">Piano di oggi completato</b>
+        <div class="muto-s" style="margin-top:4px">Puoi fermarti qui in pace. Se hai voglia, continua: tutto quello che fai in più è guadagnato.</div>
+      </div>`;
+      const extra = U.el('button', { class: 'bottone calmo' }, '➕ Un giro in più');
+      extra.addEventListener('click', () => UI.avviaPasso(passi[0]));
+      azione.appendChild(extra);
+    } else {
+      const p = Piano.prossimo();
+      const b = U.el('button', { class: 'bottone' },
+        `▶︎ ${p.fatto ? 'Riprendi' : 'Inizia'}: ${p.tit} (${p.resta})`);
+      b.addEventListener('click', () => UI.avviaPasso(p));
+      azione.appendChild(b);
+    }
+
+    /* --- i passi, spuntabili --- */
+    const cont = U.q('#passi', s);
+    passi.forEach(p => {
+      cont.appendChild(UI.piastra({
+        emo: p.emo, tit: p.tit, sot: p.sot,
+        barra: p.obiettivo ? p.fatto / p.obiettivo : 0,
+        coda: p.finito
+          ? U.el('span', { class: 'pallino fatto' }, '✓')
+          : U.el('span', { class: 'pallino' }, String(p.resta)),
+        vai: () => UI.avviaPasso(p),
+      }));
+    });
 
     /* --- ultimi 7 giorni --- */
     const sett = Store.ultimiGiorni(7);
-    const max = Math.max(1, ...sett.map(g => g.dati.carte));
+    const max = Math.max(1, ...sett.map(g => g.dati.xp));
     const nomi = ['D', 'L', 'M', 'M', 'G', 'V', 'S'];
     U.q('#settimana', s).innerHTML = `
       <div class="scheda">
         <div class="muto-s" style="margin-bottom:10px">Ultimi 7 giorni</div>
         <div style="display:flex;gap:6px;align-items:flex-end;height:76px">
           ${sett.map(g => {
-            const h = Math.round((g.dati.carte / max) * 62);
+            const h = Math.round((g.dati.xp / max) * 62);
             const gio = new Date(g.giorno + 'T00:00:00').getDay();
+            const pieno = g.dati.pianoFinito;
             return `<div style="flex:1;text-align:center">
               <div style="height:62px;display:flex;align-items:flex-end">
-                <div style="width:100%;height:${Math.max(3, h)}px;border-radius:4px;background:${g.dati.carte ? 'var(--accento)' : 'var(--pannello-2)'}"></div>
+                <div style="width:100%;height:${Math.max(3, h)}px;border-radius:4px;background:${
+                  pieno ? 'var(--ok)' : g.dati.xp ? 'var(--accento)' : 'var(--pannello-2)'}"></div>
               </div>
               <div class="muto-s" style="font-size:10px;margin-top:4px">${nomi[gio]}</div>
             </div>`;
           }).join('')}
         </div>
+        <div class="muto-s" style="margin-top:8px">Verde = piano completato</div>
       </div>`;
+
+    const av = UI.avvisoVoce();
+    if (av) U.q('#avviso', s).appendChild(av);
+
+    const consiglio = Piano.consiglio();
+    if (consiglio) {
+      U.q('#avviso', s).appendChild(U.el('div', {
+        class: 'scheda', style: 'border-color:#4a2a5a;background:rgba(167,139,250,.08)',
+        html: `<b>💡 Un consiglio</b><div class="muto-s" style="margin-top:6px">${consiglio}</div>`,
+      }));
+    }
 
     /* --- altro --- */
     const altro = U.q('#altro', s);
     [
-      { emo: '🌍', tit: 'Cambia lingua', sot: DB.ordine.map(c => DB.lingue[c].nome).join(' · '), vai: () => UI.lingue() },
-      { emo: '⚙️', tit: 'Impostazioni', sot: 'Obiettivo, voce, livello', vai: () => UI.impostazioni() },
-    ].forEach(v => {
-      const b = U.el('button', { class: 'piastra' }, [
-        U.el('span', { class: 'emo' }, v.emo),
-        U.el('span', { class: 'cresci' }, [
-          U.el('div', { class: 'tit' }, v.tit),
-          U.el('div', { class: 'sot' }, v.sot),
-        ]),
-        U.el('span', { class: 'frecc' }, '›'),
-      ]);
-      b.addEventListener('click', v.vai);
-      altro.appendChild(b);
-    });
+      { emo: '🗂️', tit: 'Sfoglia le parole', sot: `${Srs.riepilogo().totale} vocaboli in ${def.unita.length} unità`, vai: () => UI.vocabolario() },
+      { emo: '🌍', tit: 'Lingue', sot: attive.map(c => DB.lingue[c].nome).join(' · '), vai: () => UI.lingue() },
+      { emo: '⚙️', tit: 'Impostazioni', sot: `${Store.imp().minuti} minuti al giorno · livello ${l.partenza}`, vai: () => UI.impostazioni() },
+    ].forEach(v => altro.appendChild(UI.piastra(v)));
+  },
 
-    U.q('#btn-elenco', s).addEventListener('click', () => UI.vocabolario());
+  /* apre l'esercizio giusto per un passo del piano */
+  avviaPasso(p) {
+    if (!p) return;
+    const resta = p.resta || p.obiettivo;
+    if (p.id === 'parole')  return UI.studio({ carte: Srs.sessioneGiornaliera(resta), dalPiano: true });
+    if (p.id === 'ascolto') return UI.ascoltoEsercizio(Math.random() < 0.5 ? 'scelta' : 'dettato', resta, true);
+    if (p.id === 'voce')    return UI.pronunciaEsercizio('frasi', resta, true);
+    if (p.id === 'gram')    return UI.grammaticaEsercizio('piano', resta, true);
+    if (p.id === 'parlato') return UI.parlatoEsercizio(resta, true);
+  },
+
+  /* dopo un esercizio nato dal piano: torna a casa e riprende il filo */
+  tornaAlPiano(dalPiano) {
+    if (dalPiano) return UI.casa();
+    return null;
   },
 
   /* =========================================================
@@ -195,11 +482,15 @@ const UI = {
     const r = Srs.riepilogo();
 
     s.innerHTML = `
-      <button class="bottone" id="btn-oggi">▶︎ Ripasso del giorno${r.dovute ? ` (${r.dovute} scadute)` : ''}</button>
-      <div class="muto-s centro" style="margin:8px 0 4px">Ripassi in scadenza + parole nuove dal tuo livello</div>
-      <h2 class="sezione">Unità</h2>
-      <div id="unita"></div>
-    `;
+      <button class="bottone" id="btn-oggi">▶︎ Sessione di parole${r.dovute ? ` (${r.dovute} in scadenza)` : ''}</button>
+      <div class="muto-s centro" style="margin:8px 0 4px">Ripassi scaduti + parole nuove dal tuo livello</div>
+      <div class="scheda" style="margin-top:14px">
+        ${UI.barra((r.sapute + r.imparo * 0.4) / Math.max(1, r.totale))}
+        <div class="muto-s" style="margin-top:8px">
+          ${r.sapute} sapute · ${r.imparo} in apprendimento · ${r.nuove} mai viste · ${r.totale} in tutto
+        </div>
+      </div>
+      <div id="unita"></div>`;
 
     U.q('#btn-oggi', s).addEventListener('click', () => {
       const carte = Srs.sessioneGiornaliera();
@@ -216,21 +507,15 @@ const UI = {
           `${u.livello} — ${DB.descrizioneLivello[u.livello]}`));
       }
       const av = Srs.avanzamentoUnita(u.id);
-      const b = U.el('button', { class: 'piastra' }, [
-        U.el('span', { class: 'emo' }, u.emo),
-        U.el('span', { class: 'cresci' }, [
-          U.el('div', { class: 'tit' }, u.titolo),
-          U.el('div', { class: 'sot' }, `${u.parole.length} parole · ${Math.round(av * 100)}%`),
-          U.el('div', { class: 'barra-prog sottile', html: `<i style="width:${Math.round(av * 100)}%"></i>`, style: 'margin-top:8px' }),
-        ]),
-        U.el('span', { class: 'frecc' }, '›'),
-      ]);
-      b.addEventListener('click', () => UI.unita(u));
-      cont.appendChild(b);
+      cont.appendChild(UI.piastra({
+        emo: u.emo, tit: u.titolo,
+        sot: `${u.parole.length} parole · ${Math.round(av * 100)}%`,
+        barra: av,
+        vai: () => UI.unita(u),
+      }));
     });
   },
 
-  /* --- dettaglio di una unità --- */
   unita(u) {
     const s = UI.pulisci();
     UI.titolo(u.titolo);
@@ -238,38 +523,31 @@ const UI = {
 
     s.innerHTML = `
       <div class="scheda">
-        <div class="riga">
-          <div class="cresci">
-            <div style="font-size:19px;font-weight:800">${u.emo} ${u.titolo}</div>
-            <div class="muto-s" style="margin-top:4px">${UI.tagLivello(u.livello)} · ${u.parole.length} parole</div>
-          </div>
-        </div>
+        <div style="font-size:19px;font-weight:800">${u.emo} ${u.titolo}</div>
+        <div class="muto-s" style="margin-top:4px">${UI.tagLivello(u.livello)} · ${u.parole.length} parole</div>
         <button class="bottone" id="btn-studia">▶︎ Studia questa unità</button>
       </div>
       <h2 class="sezione">Parole</h2>
-      <div class="scheda" id="lista"></div>
-    `;
+      <div class="scheda" id="lista"></div>`;
 
     U.q('#btn-studia', s).addEventListener('click', () =>
       UI.studio({ carte: Srs.sessioneUnita(u.id), ritorno: () => UI.unita(u) }));
 
     const lista = U.q('#lista', s);
     Srs.paroleUnita(u.id).forEach(p => {
-      const stato = Srs.statoParola(p.id);
-      const riga = U.el('div', { class: 'voce-lista' }, [
-        U.el('span', { class: 'pallottola ' + stato }),
+      lista.appendChild(U.el('div', { class: 'voce-lista' }, [
+        U.el('span', { class: 'pallottola ' + Srs.statoParola(p.id) }),
         U.el('span', { class: 'cresci' }, [
           U.el('div', { style: 'font-weight:700' }, p.t),
           U.el('div', { class: 'muto-s' }, p.it),
         ]),
         UI.bottoneVoce(p.t, { piccolo: true }),
-      ]);
-      lista.appendChild(riga);
+      ]));
     });
   },
 
   /* =========================================================
-     STUDIO — la sessione di carte
+     STUDIO — la sessione di carte (riconoscimento, produzione, cloze)
      ========================================================= */
   studio(opz) {
     const carte = (opz.carte || []).filter(Boolean);
@@ -279,21 +557,30 @@ const UI = {
     }
     UI.sess = {
       carte, i: 0, girata: false, giuste: 0, viste: 0,
+      dalPiano: !!opz.dalPiano,
       ritorno: opz.ritorno || (() => UI.casa()),
     };
     App.indietro = () => { UI.sess = null; (opz.ritorno || (() => UI.casa()))(); };
     UI.disegnaCarta();
   },
 
+  /* Quale forma di domanda usare.
+     La rotazione del "misto" è studiata: prima riconosci (facile), poi
+     produci dall'italiano (difficile), poi ricostruisci dentro la frase
+     (difficilissimo, ma è quello che ti fa parlare davvero). */
   versoDaUsare(parola) {
     const v = Store.imp().verso;
+    const puoCloze = !!Cloze.crea(parola);
     if (v === 'lingua-it') return 'lingua-it';
     if (v === 'it-lingua') return 'it-lingua';
-    /* misto: le parole nuove le vedi prima nella lingua (riconoscimento),
-       quelle già viste te le chiedo in italiano (produzione: più difficile) */
+    if (v === 'cloze')     return puoCloze ? 'cloze' : 'it-lingua';
+
     const c = Srs.scheda(parola.id);
     if (!c) return 'lingua-it';
-    return (c.r || 0) % 2 === 1 ? 'it-lingua' : 'lingua-it';
+    const giro = (c.r || 0) % 3;
+    if (giro === 1) return 'it-lingua';
+    if (giro === 2) return puoCloze ? 'cloze' : 'it-lingua';
+    return 'lingua-it';
   },
 
   disegnaCarta() {
@@ -301,9 +588,11 @@ const UI = {
     if (!S) return;
     if (S.i >= S.carte.length) return UI.fineStudio();
 
-    const s = UI.pulisci();
     const p = S.carte[S.i];
     const verso = UI.versoDaUsare(p);
+    if (verso === 'cloze') return UI.disegnaCloze(p);
+
+    const s = UI.pulisci();
     const def = Store.def();
     UI.titolo(`${def.bandiera} Parole`);
 
@@ -317,70 +606,116 @@ const UI = {
         <span class="conta">${S.i + 1}/${S.carte.length}</span>
       </div>
       <div class="carta" id="carta">
-        <div class="muto-s">${UI.tagLivello(p.livello)} ${p.unitaTitolo}</div>
+        <div class="muto-s">${UI.tagLivello(p.livello)} ${U.esc(p.unitaTitolo)}</div>
         <div class="fronte">${U.esc(fronte)}</div>
         ${mostraIPA ? `<div class="ipa">${U.esc(p.ipa)}</div>` : ''}
         <div id="dietro"></div>
       </div>
-      <div id="azioni"></div>
-    `;
+      <div id="azioni"></div>`;
 
     const az = U.q('#azioni', s);
 
     if (!S.girata) {
-      /* fronte: solo il bottone per girare (e l'audio se è nella lingua) */
-      const riga = U.el('div', { class: 'centro', style: 'margin-top:14px' });
-      if (verso === 'lingua-it') {
-        riga.appendChild(UI.bottoneVoce(p.t));
-        const lento = UI.bottoneVoce(p.t, { lento: true, piccolo: true });
-        lento.style.marginLeft = '10px';
-        riga.appendChild(lento);
-      }
-      az.appendChild(riga);
+      if (verso === 'lingua-it') az.appendChild(UI.audioDoppio(p.t));
       const b = U.el('button', { class: 'bottone' }, 'Mostra la risposta');
       b.addEventListener('click', () => { S.girata = true; UI.disegnaCarta(); });
       az.appendChild(b);
       U.q('#carta', s).addEventListener('click', () => { S.girata = true; UI.disegnaCarta(); });
-
       if (Store.imp().audioAuto && verso === 'lingua-it') Voce.di(p.t, def.tag);
 
     } else {
-      /* retro: risposta, esempio e i quattro voti */
       U.q('#dietro', s).innerHTML = `
         <hr>
         <div class="retro">${U.esc(retro)}</div>
         ${verso === 'it-lingua' && p.ipa ? `<div class="ipa">${U.esc(p.ipa)}</div>` : ''}
-        ${p.ex ? `<div class="esempio">${U.esc(p.ex)}</div><div class="esempio-it">${U.esc(p.exIt || '')}</div>` : ''}
-      `;
-      const riga = U.el('div', { class: 'centro', style: 'margin-top:14px' });
-      riga.appendChild(UI.bottoneVoce(p.ex || p.t));
-      const lento = UI.bottoneVoce(p.ex || p.t, { lento: true, piccolo: true });
-      lento.style.marginLeft = '10px';
-      riga.appendChild(lento);
-      az.appendChild(riga);
-
-      const voti = U.el('div', { class: 'voti' });
-      Srs.VOTI.forEach(v => {
-        const anteprima = UI.anteprimaIntervallo(p.id, v.g);
-        const b = U.el('button', { class: 'voto v' + v.g }, [
-          U.el('b', {}, v.nome),
-          U.el('i', {}, anteprima),
-        ]);
-        b.addEventListener('click', () => UI.vota(v.g));
-        voti.appendChild(b);
-      });
-      az.appendChild(voti);
-
+        ${p.ex ? `<div class="esempio">${U.esc(p.ex)}</div><div class="esempio-it">${U.esc(p.exIt || '')}</div>` : ''}`;
+      az.appendChild(UI.audioDoppio(p.ex || p.t));
+      az.appendChild(UI.votiSrs(p.id));
       if (Store.imp().audioAuto && verso === 'it-lingua') Voce.di(p.t, def.tag);
     }
   },
 
-  /* quanto tempo passerà prima di rivedere la carta, per ciascun voto */
+  /* i quattro bottoni di voto con l'anteprima dell'intervallo */
+  votiSrs(id) {
+    const voti = U.el('div', { class: 'voti' });
+    Srs.VOTI.forEach(v => {
+      const b = U.el('button', { class: 'voto v' + v.g }, [
+        U.el('b', {}, v.nome),
+        U.el('i', {}, UI.anteprimaIntervallo(id, v.g)),
+      ]);
+      b.addEventListener('click', () => UI.vota(v.g));
+      voti.appendChild(b);
+    });
+    return voti;
+  },
+
+  /* --------- carta cloze: la parola dentro la frase --------- */
+  disegnaCloze(p) {
+    const S = UI.sess;
+    const cl = Cloze.crea(p);
+    if (!cl) { S.girata = true; return UI.disegnaCarta(); }
+
+    const s = UI.pulisci();
+    const def = Store.def();
+    UI.titolo(`${def.bandiera} Parole`);
+
+    s.innerHTML = `
+      <div class="testa-esercizio">
+        ${UI.barra(S.i / S.carte.length)}
+        <span class="conta">${S.i + 1}/${S.carte.length}</span>
+      </div>
+      <div class="carta" style="min-height:170px">
+        <div class="muto-s">${UI.tagLivello(p.livello)} completa la frase</div>
+        <div style="font-size:21px;font-weight:700;line-height:1.5;margin-top:6px">${U.esc(cl.testo)}</div>
+        <div class="esempio-it" style="margin-top:8px">${U.esc(cl.traduzione)}</div>
+        <div class="muto-s" style="margin-top:10px">Indizio: <b>${U.esc(cl.significato)}</b></div>
+      </div>
+      <div id="corpo" style="margin-top:14px"></div>`;
+
+    const corpo = U.q('#corpo', s);
+    const campo = U.el('input', {
+      class: 'campo', type: 'text', autocomplete: 'off', autocorrect: 'off',
+      autocapitalize: 'none', spellcheck: 'false', placeholder: 'La parola che manca…',
+    });
+    corpo.appendChild(campo);
+    const b = U.el('button', { class: 'bottone' }, 'Controlla');
+    corpo.appendChild(b);
+
+    const nonSo = U.el('button', { class: 'bottone fantasma' }, 'Non la ricordo');
+    corpo.appendChild(nonSo);
+
+    const chiudi = giusto => {
+      campo.disabled = true;
+      campo.style.borderColor = giusto ? 'var(--ok)' : 'var(--no)';
+      b.remove(); nonSo.remove();
+
+      corpo.appendChild(U.el('div', {
+        class: 'esito ' + (giusto ? 'si' : 'no'),
+        html: `<b>${giusto ? '✅ Esatto' : '❌ Era: ' + U.esc(cl.risposta)}</b>
+               <div style="font-size:16px;margin-top:4px">${U.esc(cl.testo.replace('_____', cl.risposta))}</div>
+               <div class="muto-s" style="margin-top:4px">${U.esc(p.t)} — ${U.esc(p.it)}</div>`,
+      }));
+      corpo.appendChild(UI.audioDoppio(p.ex, { stile: 'margin-top:10px' }));
+
+      const avanti = U.el('button', { class: 'bottone' },
+        S.i + 1 >= S.carte.length ? 'Finisci' : 'Avanti ›');
+      avanti.addEventListener('click', () => UI.vota(giusto ? 2 : 0));
+      corpo.appendChild(avanti);
+      setTimeout(() => avanti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+      U.vibra(giusto ? 20 : [30, 60, 30]);
+    };
+
+    b.addEventListener('click', () => chiudi(Cloze.controlla(cl, campo.value)));
+    campo.addEventListener('keydown', e => { if (e.key === 'Enter') chiudi(Cloze.controlla(cl, campo.value)); });
+    nonSo.addEventListener('click', () => chiudi(false));
+    setTimeout(() => campo.focus(), 120);
+  },
+
   anteprimaIntervallo(id, voto) {
     const c = Srs.scheda(id);
     const finto = c ? JSON.parse(JSON.stringify(c)) : Srs.nuova();
-    let i;
     if (voto === 0) return 'oggi';
+    let i;
     const r = (finto.r || 0) + 1;
     if (r === 1) i = voto === 3 ? 3 : 1;
     else if (r === 2) i = voto === 3 ? 6 : (voto === 1 ? 2 : 3);
@@ -403,9 +738,9 @@ const UI = {
     S.viste++;
     if (voto >= 2) S.giuste++;
     Store.segna({ carte: 1, giuste: voto >= 2 ? 1 : 0, xp: voto >= 2 ? DB.XP.cartaGiusta : DB.XP.carta });
+    Piano.registra('parole', 1);
 
     if (voto === 0) {
-      /* rimessa in coda: la rivedi fra qualche carta, non subito */
       const dopo = Math.min(S.carte.length, S.i + 4);
       S.carte.splice(dopo, 0, p);
     }
@@ -419,29 +754,60 @@ const UI = {
     const s = UI.pulisci();
     UI.titolo('Fatto');
     const perc = S.viste ? Math.round((S.giuste / S.viste) * 100) : 0;
-    const ritorno = S.ritorno;
+    const dalPiano = S.dalPiano;
     UI.sess = null;
     App.indietro = null;
 
+    UI.schermataFine(s, {
+      perc, titolo: `${S.viste} risposte`, sotto: `${perc}% al primo colpo`,
+      dalPiano,
+      ancora: () => {
+        const carte = Srs.sessioneGiornaliera();
+        if (!carte.length) return U.brindisi('Per oggi hai finito. Torna domani 👌');
+        UI.studio({ carte });
+      },
+    });
+  },
+
+  /* schermata finale comune a tutti gli esercizi */
+  schermataFine(s, o) {
+    const finito = Piano.completato();
+    const p = Piano.prossimo();
     s.innerHTML = `
       <div class="festa">
-        <div class="grande">${perc >= 80 ? '🎉' : perc >= 50 ? '💪' : '🌱'}</div>
-        <h2>Sessione finita</h2>
-        <div class="muto">${S.viste} risposte · ${perc}% al primo colpo</div>
+        <div class="grande">${o.perc >= 80 ? '🎉' : o.perc >= 50 ? '💪' : '🌱'}</div>
+        <h2>${o.titolo}</h2>
+        <div class="muto">${o.sotto}</div>
       </div>
-      <div class="griglia-2">
-        <div class="dato"><div class="num">${Store.fatteOggi()}</div><div class="eti">carte oggi</div></div>
-        <div class="dato"><div class="num">${Store.streakVera()}🔥</div><div class="eti">giorni di fila</div></div>
+      <div class="scheda">
+        <div class="riga" style="margin-bottom:10px">
+          <div class="cresci"><b>Piano di oggi</b></div>
+          <div class="muto-s">${Math.round(Piano.avanzamento() * 100)}%</div>
+        </div>
+        ${UI.barra(Piano.avanzamento())}
+        <div class="muto-s" style="margin-top:8px">${Piano.statoInBreve()}</div>
       </div>
-      <button class="bottone" id="ancora">Un altro giro</button>
-      <button class="bottone calmo" id="basta">Torna alla casa</button>
-    `;
-    U.q('#ancora', s).addEventListener('click', () => {
-      const carte = Srs.sessioneGiornaliera();
-      if (!carte.length) return U.brindisi('Per oggi hai finito. Torna domani 👌');
-      UI.studio({ carte });
-    });
-    U.q('#basta', s).addEventListener('click', () => UI.casa());
+      <div id="bottoni"></div>`;
+
+    const bt = U.q('#bottoni', s);
+    if (o.dalPiano && !finito && p) {
+      const b = U.el('button', { class: 'bottone' }, `▶︎ Continua: ${p.tit} (${p.resta})`);
+      b.addEventListener('click', () => UI.avviaPasso(p));
+      bt.appendChild(b);
+    } else if (o.dalPiano && finito) {
+      bt.appendChild(U.el('div', {
+        class: 'scheda centro', style: 'border-color:#1f5a45;background:rgba(56,211,159,.08)',
+        html: '<div style="font-size:34px">🎉</div><b>Piano di oggi completato</b>',
+      }));
+    }
+    if (o.ancora) {
+      const b2 = U.el('button', { class: 'bottone' + (o.dalPiano ? ' calmo' : '') }, 'Un altro giro');
+      b2.addEventListener('click', o.ancora);
+      bt.appendChild(b2);
+    }
+    const b3 = U.el('button', { class: 'bottone ' + (o.dalPiano ? 'fantasma' : 'calmo') }, 'Torna alla casa');
+    b3.addEventListener('click', () => UI.casa());
+    bt.appendChild(b3);
   },
 
   /* =========================================================
@@ -452,43 +818,39 @@ const UI = {
     UI.titolo('Ascolto');
     App.indietro = null;
 
-    s.innerHTML = `
-      <div class="scheda">
-        <div class="muto">Nessun testo davanti: senti la frase e capisci. È l'esercizio che
-        fa la differenza fra "so l'inglese" e "capisco l'inglese".</div>
-      </div>
-      <div id="modi"></div>
-      <h2 class="sezione">Livello delle frasi</h2>
-      <div id="livelli"></div>
-    `;
-
     if (!('speechSynthesis' in window)) {
       s.innerHTML = `<div class="scheda centro"><div style="font-size:40px">🔇</div>
         <div class="muto" style="margin-top:8px">Questo browser non sa parlare: prova con Chrome, Edge o Safari.</div></div>`;
       return;
     }
 
-    UI._livAscolto = UI._livAscolto || 'tutti';
+    const def = Store.def();
+    const frasi = UI.frasiFiltrate(UI._livAscolto || 'tutti');
+    const st = Srs.statoLista(frasi);
+
+    s.innerHTML = `
+      <div class="scheda">
+        <div class="muto">Nessun testo davanti: senti la frase e capisci. È l'esercizio che
+        fa la differenza fra "so l'inglese" e "capisco l'inglese".</div>
+        <div class="muto-s" style="margin-top:8px">${st.saputi} sapute · ${st.corso} in corso · ${st.nuovi} mai sentite</div>
+      </div>
+      <div id="avviso"></div>
+      <div id="modi"></div>
+      <h2 class="sezione">Livello delle frasi</h2>
+      <div id="livelli"></div>`;
 
     const av = UI.avvisoVoce();
-    if (av) s.insertBefore(av, s.firstChild);
+    if (av) U.q('#avviso', s).appendChild(av);
 
+    UI._livAscolto = UI._livAscolto || 'tutti';
     const modi = U.q('#modi', s);
     [
-      { emo: '🎯', tit: 'Scegli la traduzione', sot: 'Senti la frase, scegli cosa vuol dire', modo: 'scelta' },
-      { emo: '⌨️', tit: 'Dettato', sot: 'Senti e scrivi parola per parola', modo: 'dettato' },
-    ].forEach(m => {
-      const b = U.el('button', { class: 'piastra' }, [
-        U.el('span', { class: 'emo' }, m.emo),
-        U.el('span', { class: 'cresci' }, [
-          U.el('div', { class: 'tit' }, m.tit),
-          U.el('div', { class: 'sot' }, m.sot),
-        ]),
-        U.el('span', { class: 'frecc' }, '›'),
-      ]);
-      b.addEventListener('click', () => UI.ascoltoEsercizio(m.modo));
-      modi.appendChild(b);
-    });
+      { emo: '🎯', tit: 'Scegli la traduzione', sot: 'Senti la frase, scegli cosa vuol dire', vai: () => UI.ascoltoEsercizio('scelta') },
+      { emo: '⌨️', tit: 'Dettato', sot: 'Senti e scrivi parola per parola', vai: () => UI.ascoltoEsercizio('dettato') },
+      def.riduzioni && def.riduzioni.length
+        ? { emo: '🗣️', tit: 'Parlato vero', sot: 'Come suona davvero a velocità piena', vai: () => UI.parlatoEsercizio() }
+        : null,
+    ].filter(Boolean).forEach(m => modi.appendChild(UI.piastra(m)));
 
     UI.selettoreLivello(U.q('#livelli', s), UI._livAscolto, liv => {
       UI._livAscolto = liv;
@@ -496,7 +858,6 @@ const UI = {
     });
   },
 
-  /* riga di bottoni per filtrare il livello */
   selettoreLivello(dove, attuale, quandoCambia) {
     const riga = U.el('div', { class: 'scheda', style: 'display:flex;gap:7px' });
     ['tutti'].concat(DB.livelli).forEach(liv => {
@@ -515,18 +876,31 @@ const UI = {
     return livello && livello !== 'tutti' ? tutte.filter(f => f.livello === livello) : tutte;
   },
 
-  ascoltoEsercizio(modo) {
-    const frasi = UI.frasiFiltrate(UI._livAscolto);
+  ascoltoEsercizio(modo, quante, dalPiano) {
+    const frasi = dalPiano ? Store.def().frasi : UI.frasiFiltrate(UI._livAscolto || 'tutti');
     if (frasi.length < 4) { U.brindisi('Troppe poche frasi per questo livello'); return UI.ascolto(); }
-    UI.sessA = { modo, lista: U.mescola(frasi).slice(0, 10), i: 0, giuste: 0, risposto: false };
-    App.indietro = () => { UI.sessA = null; UI.ascolto(); };
+    UI.sessA = {
+      modo, lista: Srs.scegli(frasi, quante || 10), i: 0, giuste: 0,
+      risposto: false, dalPiano: !!dalPiano,
+    };
+    App.indietro = () => { UI.sessA = null; dalPiano ? UI.casa() : UI.ascolto(); };
     UI.disegnaAscolto();
   },
 
   disegnaAscolto() {
     const S = UI.sessA;
     if (!S) return;
-    if (S.i >= S.lista.length) return UI.fineGenerica('Ascolto', S.giuste, S.lista.length, () => UI.ascolto());
+    if (S.i >= S.lista.length) {
+      const g = S.giuste, t = S.lista.length, dp = S.dalPiano;
+      UI.sessA = null;
+      const s = UI.pulisci();
+      UI.titolo('Fatto'); App.indietro = null;
+      return UI.schermataFine(s, {
+        perc: t ? Math.round(g / t * 100) : 0,
+        titolo: `${g} su ${t}`, sotto: 'Ascolto',
+        dalPiano: dp, ancora: () => UI.ascoltoEsercizio(S ? S.modo : 'scelta'),
+      });
+    }
 
     const s = UI.pulisci();
     UI.titolo(S.modo === 'dettato' ? 'Dettato' : 'Ascolto');
@@ -541,10 +915,9 @@ const UI = {
       <div class="carta" style="min-height:150px">
         <div class="muto-s">${UI.tagLivello(f.livello)} ascolta e ${S.modo === 'dettato' ? 'scrivi' : 'scegli'}</div>
         <div id="altoparlanti" style="margin-top:6px"></div>
-        <div class="muto-s" id="suggerimento">Premi 🔊 per riascoltare, 🐢 per la versione lenta</div>
+        <div class="muto-s">🔊 riascolta · 🐢 versione lenta</div>
       </div>
-      <div id="corpo" style="margin-top:14px"></div>
-    `;
+      <div id="corpo" style="margin-top:14px"></div>`;
 
     const alto = U.q('#altoparlanti', s);
     const grande = UI.bottoneVoce(f.t);
@@ -554,7 +927,6 @@ const UI = {
     lento.style.marginLeft = '18px';
     alto.appendChild(lento);
 
-    /* la frase parte da sola: è un esercizio di ascolto, non di lettura */
     Voce.di(f.t, def.tag);
 
     const corpo = U.q('#corpo', s);
@@ -578,9 +950,7 @@ const UI = {
           else if (x === b) x.classList.add('sbagliata');
           else x.classList.add('spenta');
         });
-        if (giusto) { S.giuste++; U.vibra(20); Store.segna({ xp: DB.XP.frase }); }
-        else U.vibra([30, 60, 30]);
-        UI.mostraTestoFrase(corpo, f, giusto);
+        UI.chiudiAscolto(corpo, f, giusto);
       });
       corpo.appendChild(b);
     });
@@ -600,7 +970,6 @@ const UI = {
       S.risposto = true;
       const punti = U.somiglianza(f.t, campo.value);
       const giusto = punti >= 85;
-      if (giusto) { S.giuste++; Store.segna({ xp: DB.XP.frase }); }
       campo.disabled = true;
       b.remove();
       const parole = U.confrontaParole(f.t, campo.value);
@@ -610,16 +979,20 @@ const UI = {
                <div class="diff-parola">${parole.map(p =>
                  `<span class="${p.ok ? 'ok' : 'ko'}">${U.esc(p.parola)}</span>`).join(' ')}</div>`,
       }));
-      UI.mostraTestoFrase(corpo, f, giusto);
+      UI.chiudiAscolto(corpo, f, giusto, punti >= 97);
     };
     b.addEventListener('click', controlla);
     campo.addEventListener('keydown', e => { if (e.key === 'Enter') controlla(); });
     setTimeout(() => campo.focus(), 120);
   },
 
-  /* dopo la risposta: testo vero, traduzione e "avanti" */
-  mostraTestoFrase(corpo, f, giusto) {
+  chiudiAscolto(corpo, f, giusto, brillante) {
     const S = UI.sessA;
+    Srs.autoVoto(f.id, giusto, brillante);
+    if (giusto) { S.giuste++; U.vibra(20); } else U.vibra([30, 60, 30]);
+    Store.segna({ xp: giusto ? DB.XP.frase : 1 });
+    Piano.registra('ascolto', 1);
+
     corpo.appendChild(U.el('div', { class: 'scheda', style: 'margin-top:12px' }, [
       U.el('div', { style: 'font-weight:700;font-size:17px' }, f.t),
       U.el('div', { class: 'muto-s', style: 'margin-top:4px' }, f.it),
@@ -628,6 +1001,106 @@ const UI = {
     avanti.addEventListener('click', () => { S.i++; S.risposto = false; UI.disegnaAscolto(); });
     corpo.appendChild(avanti);
     setTimeout(() => avanti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+  },
+
+  /* =========================================================
+     PARLATO VERO — le riduzioni del discorso reale
+     ========================================================= */
+  parlatoEsercizio(quante, dalPiano) {
+    const def = Store.def();
+    if (!def.riduzioni || !def.riduzioni.length) {
+      U.brindisi('Non ancora disponibile per questa lingua');
+      return UI.ascolto();
+    }
+    UI.sessP = {
+      lista: Srs.scegli(def.riduzioni, quante || 6), i: 0, giuste: 0,
+      risposto: false, dalPiano: !!dalPiano,
+    };
+    App.indietro = () => { UI.sessP = null; dalPiano ? UI.casa() : UI.ascolto(); };
+    UI.disegnaParlato();
+  },
+
+  disegnaParlato() {
+    const S = UI.sessP;
+    if (!S) return;
+    if (S.i >= S.lista.length) {
+      const g = S.giuste, t = S.lista.length, dp = S.dalPiano;
+      UI.sessP = null;
+      const s = UI.pulisci();
+      UI.titolo('Fatto'); App.indietro = null;
+      return UI.schermataFine(s, {
+        perc: t ? Math.round(g / t * 100) : 0,
+        titolo: `${g} su ${t}`, sotto: 'Parlato vero',
+        dalPiano: dp, ancora: () => UI.parlatoEsercizio(),
+      });
+    }
+
+    const s = UI.pulisci();
+    UI.titolo('Parlato vero');
+    const r = S.lista[S.i];
+    const def = Store.def();
+
+    s.innerHTML = `
+      <div class="testa-esercizio">
+        ${UI.barra(S.i / S.lista.length)}
+        <span class="conta">${S.i + 1}/${S.lista.length}</span>
+      </div>
+      <div class="carta" style="min-height:130px">
+        <div class="muto-s">${UI.tagLivello(r.livello)} ascolta a velocità piena</div>
+        <div id="alto" style="margin-top:8px"></div>
+        <div class="muto-s">Cosa stai sentendo?</div>
+      </div>
+      <div id="corpo" style="margin-top:14px"></div>`;
+
+    /* si ascolta la forma completa, ma detta veloce: è quello che
+       in strada arriva alle orecchie tutto attaccato */
+    const alto = U.q('#alto', s);
+    const b1 = UI.bottoneVoce(r.scritto);
+    b1.style.transform = 'scale(1.25)';
+    alto.appendChild(b1);
+    const b2 = UI.bottoneVoce(r.scritto, { lento: true });
+    b2.style.marginLeft = '18px';
+    alto.appendChild(b2);
+    Voce.di(r.scritto, def.tag);
+
+    const corpo = U.q('#corpo', s);
+    const altre = U.campiona(def.riduzioni.filter(x => x.id !== r.id), 3).map(x => x.it);
+    U.mescola([r.it].concat(altre)).forEach(testo => {
+      const b = U.el('button', { class: 'opzione' }, testo);
+      b.addEventListener('click', () => {
+        if (S.risposto) return;
+        S.risposto = true;
+        const giusto = testo === r.it;
+        U.qq('.opzione', corpo).forEach(x => {
+          if (x.textContent === r.it) x.classList.add('giusta');
+          else if (x === b) x.classList.add('sbagliata');
+          else x.classList.add('spenta');
+        });
+        Srs.autoVoto(r.id, giusto);
+        if (giusto) S.giuste++;
+        Store.segna({ xp: giusto ? DB.XP.parlato : 1 });
+        Piano.registra('parlato', 1);
+        U.vibra(giusto ? 20 : [30, 60, 30]);
+
+        corpo.appendChild(U.el('div', {
+          class: 'scheda', style: 'margin-top:12px',
+          html: `<div class="muto-s">Come si scrive</div>
+                 <div style="font-weight:700;font-size:17px">${U.esc(r.scritto)}</div>
+                 <div class="muto-s" style="margin-top:10px">Come suona davvero</div>
+                 <div style="font-weight:700;font-size:17px;color:var(--quasi)">${U.esc(r.parlato)}</div>
+                 <div class="muto-s" style="margin-top:10px">${U.esc(r.it)}</div>
+                 <div class="esito si" style="margin-top:12px">${U.esc(r.spiega)}</div>`,
+        }));
+        corpo.appendChild(UI.audioDoppio(r.scritto, { stile: 'margin-top:6px' }));
+
+        const avanti = U.el('button', { class: 'bottone' },
+          S.i + 1 >= S.lista.length ? 'Finisci' : 'Avanti ›');
+        avanti.addEventListener('click', () => { S.i++; S.risposto = false; UI.disegnaParlato(); });
+        corpo.appendChild(avanti);
+        setTimeout(() => avanti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+      });
+      corpo.appendChild(b);
+    });
   },
 
   /* =========================================================
@@ -655,30 +1128,19 @@ const UI = {
         <div class="muto">Leggi la frase ad alta voce: il telefono trascrive quello che ha
         capito e ti dice quali parole non sono arrivate. Nessun audio esce dal telefono.</div>
       </div>
+      <div id="avviso"></div>
       <div id="modi"></div>
       <h2 class="sezione">Livello</h2>
-      <div id="livelli"></div>
-    `;
+      <div id="livelli"></div>`;
 
     const av = UI.avvisoVoce();
-    if (av) s.insertBefore(av, s.firstChild);
+    if (av) U.q('#avviso', s).appendChild(av);
 
     const modi = U.q('#modi', s);
     [
-      { emo: '🗣️', tit: 'Frasi intere', sot: 'Ritmo e intonazione, come si parla davvero', modo: 'frasi' },
-      { emo: '🔤', tit: 'Parole singole', sot: 'Suoni difficili, una parola alla volta', modo: 'parole' },
-    ].forEach(m => {
-      const b = U.el('button', { class: 'piastra' }, [
-        U.el('span', { class: 'emo' }, m.emo),
-        U.el('span', { class: 'cresci' }, [
-          U.el('div', { class: 'tit' }, m.tit),
-          U.el('div', { class: 'sot' }, m.sot),
-        ]),
-        U.el('span', { class: 'frecc' }, '›'),
-      ]);
-      b.addEventListener('click', () => UI.pronunciaEsercizio(m.modo));
-      modi.appendChild(b);
-    });
+      { emo: '🗣️', tit: 'Frasi intere', sot: 'Ritmo e intonazione, come si parla davvero', vai: () => UI.pronunciaEsercizio('frasi') },
+      { emo: '🔤', tit: 'Parole singole', sot: 'Suoni difficili, una parola alla volta', vai: () => UI.pronunciaEsercizio('parole') },
+    ].forEach(m => modi.appendChild(UI.piastra(m)));
 
     UI.selettoreLivello(U.q('#livelli', s), UI._livVoce, liv => {
       UI._livVoce = liv;
@@ -686,18 +1148,24 @@ const UI = {
     });
   },
 
-  pronunciaEsercizio(modo) {
+  pronunciaEsercizio(modo, quante, dalPiano) {
     let lista;
+    const liv = dalPiano ? 'tutti' : (UI._livVoce || 'tutti');
     if (modo === 'frasi') {
-      lista = UI.frasiFiltrate(UI._livVoce).map(f => ({ t: f.t, it: f.it, livello: f.livello }));
+      lista = UI.frasiFiltrate(liv).map(f =>
+        ({ id: 'v:' + f.id, t: f.t, it: f.it, livello: f.livello }));
     } else {
       let p = Srs.tutteLeParole();
-      if (UI._livVoce !== 'tutti') p = p.filter(x => x.livello === UI._livVoce);
-      lista = p.map(x => ({ t: x.t, it: x.it, livello: x.livello, ex: x.ex }));
+      if (liv !== 'tutti') p = p.filter(x => x.livello === liv);
+      lista = p.map(x => ({ id: 'v:' + x.id, t: x.t, it: x.it, livello: x.livello }));
     }
     if (!lista.length) { U.brindisi('Niente da esercitare a questo livello'); return UI.pronuncia(); }
-    UI.sessV = { lista: U.mescola(lista).slice(0, 10), i: 0, totale: 0, fatti: 0 };
-    App.indietro = () => { UI.sessV = null; Voce.fermaAscolto(); UI.pronuncia(); };
+
+    UI.sessV = {
+      lista: Srs.scegli(lista, quante || 10), i: 0, totale: 0, fatti: 0,
+      dalPiano: !!dalPiano,
+    };
+    App.indietro = () => { UI.sessV = null; Voce.fermaAscolto(); dalPiano ? UI.casa() : UI.pronuncia(); };
     UI.disegnaPronuncia();
   },
 
@@ -706,7 +1174,15 @@ const UI = {
     if (!S) return;
     if (S.i >= S.lista.length) {
       const media = S.fatti ? Math.round(S.totale / S.fatti) : 0;
-      return UI.finePronuncia(media, S.fatti);
+      const fatti = S.fatti, dp = S.dalPiano;
+      UI.sessV = null;
+      const s = UI.pulisci();
+      UI.titolo('Fatto'); App.indietro = null;
+      return UI.schermataFine(s, {
+        perc: media, titolo: `${media}/100 di media`,
+        sotto: `${fatti} ${U.plurale(fatti, 'frase letta', 'frasi lette')}`,
+        dalPiano: dp, ancora: () => UI.pronunciaEsercizio('frasi'),
+      });
     }
 
     const s = UI.pulisci();
@@ -729,8 +1205,7 @@ const UI = {
         <button class="mic-cerchio" id="mic" aria-label="Parla">🎙️</button>
         <div class="muto-s" id="stato" style="margin-top:10px">Premi e leggi la frase</div>
       </div>
-      <div id="risultato"></div>
-    `;
+      <div id="risultato"></div>`;
 
     const mod = U.q('#modello', s);
     mod.appendChild(UI.bottoneVoce(v.t, { piccolo: true }));
@@ -754,10 +1229,7 @@ const UI = {
       });
       mic.classList.remove('ascolta');
 
-      if (r.errore) {
-        stato.textContent = Voce.spiegaErrore(r.errore);
-        return;
-      }
+      if (r.errore) { stato.textContent = Voce.spiegaErrore(r.errore); return; }
       if (!r.alternative || !r.alternative.length) {
         stato.textContent = 'Non ho sentito niente. Riprova.';
         return;
@@ -766,7 +1238,9 @@ const UI = {
       const esito = Voce.valuta(v.t, r.alternative);
       stato.textContent = 'Hai detto: “' + esito.detto + '”';
       S.totale += esito.punti; S.fatti++;
+      Srs.autoVoto(v.id, esito.punti >= 70, esito.punti >= 95);
       Store.segna({ xp: esito.punti >= 70 ? DB.XP.pronuncia : 2 });
+      Piano.registra('voce', 1);
 
       const classe = esito.punti >= 85 ? 'si' : esito.punti >= 60 ? 'quasi' : 'no';
       const giudizio = esito.punti >= 85 ? 'Ottima pronuncia'
@@ -792,28 +1266,9 @@ const UI = {
       risultato.appendChild(riprova);
     });
 
-    /* salta */
     const salta = U.el('button', { class: 'bottone fantasma' }, 'Salta ›');
     salta.addEventListener('click', () => { S.i++; UI.disegnaPronuncia(); });
     s.appendChild(salta);
-  },
-
-  finePronuncia(media, fatti) {
-    const s = UI.pulisci();
-    UI.titolo('Fatto');
-    UI.sessV = null;
-    App.indietro = null;
-    s.innerHTML = `
-      <div class="festa">
-        <div class="grande">${media >= 85 ? '🎉' : media >= 60 ? '💪' : '🌱'}</div>
-        <h2>${media}/100 di media</h2>
-        <div class="muto">${fatti} ${U.plurale(fatti, 'frase letta', 'frasi lette')}</div>
-      </div>
-      <button class="bottone" id="ancora">Un altro giro</button>
-      <button class="bottone calmo" id="basta">Torna alla casa</button>
-    `;
-    U.q('#ancora', s).addEventListener('click', () => UI.pronuncia());
-    U.q('#basta', s).addEventListener('click', () => UI.casa());
   },
 
   /* =========================================================
@@ -823,71 +1278,64 @@ const UI = {
     const s = UI.pulisci();
     UI.titolo('Grammatica');
     App.indietro = null;
-    const l = Store.lingua();
     const tutti = Store.def().gram;
-
-    /* conteggio per livello */
-    const perLivello = {};
-    DB.livelli.forEach(liv => {
-      const es = tutti.filter(e => e.livello === liv);
-      const fatti = es.filter(e => l.gram[e.id] && l.gram[e.id].ok > 0).length;
-      perLivello[liv] = { totale: es.length, fatti };
-    });
+    const st = Srs.statoLista(tutti);
 
     s.innerHTML = `
       <div class="scheda">
         <div class="muto">Le regole che fanno la differenza fra farsi capire e parlare bene.
-        Ogni risposta sbagliata ti spiega il perché.</div>
+        Ogni risposta sbagliata ti spiega il perché, e torna finché non la sai.</div>
+        <div class="muto-s" style="margin-top:8px">${st.saputi} sapute · ${st.corso} in corso · ${st.nuovi} mai viste</div>
       </div>
       <button class="bottone" id="btn-mix">▶︎ Sessione mista (8 esercizi)</button>
       <h2 class="sezione">Per livello</h2>
-      <div id="livelli"></div>
-    `;
+      <div id="livelli"></div>`;
 
     U.q('#btn-mix', s).addEventListener('click', () => UI.grammaticaEsercizio('tutti'));
 
     const cont = U.q('#livelli', s);
     DB.livelli.forEach(liv => {
-      const d = perLivello[liv];
-      if (!d.totale) return;
-      const b = U.el('button', { class: 'piastra' }, [
-        U.el('span', { class: 'emo' }, '📐'),
-        U.el('span', { class: 'cresci' }, [
-          U.el('div', { class: 'tit' }, `${liv} — ${DB.descrizioneLivello[liv]}`),
-          U.el('div', { class: 'sot' }, `${d.fatti}/${d.totale} esercizi superati`),
-          U.el('div', { class: 'barra-prog sottile', html: `<i style="width:${Math.round(d.fatti / d.totale * 100)}%"></i>`, style: 'margin-top:8px' }),
-        ]),
-        U.el('span', { class: 'frecc' }, '›'),
-      ]);
-      b.addEventListener('click', () => UI.grammaticaEsercizio(liv));
-      cont.appendChild(b);
+      const es = tutti.filter(e => e.livello === liv);
+      if (!es.length) return;
+      const stl = Srs.statoLista(es);
+      cont.appendChild(UI.piastra({
+        emo: '📐', tit: `${liv} — ${DB.descrizioneLivello[liv]}`,
+        sot: `${stl.saputi} sapute su ${stl.totale}`,
+        barra: stl.saputi / stl.totale,
+        vai: () => UI.grammaticaEsercizio(liv),
+      }));
     });
   },
 
-  grammaticaEsercizio(livello) {
-    const l = Store.lingua();
+  grammaticaEsercizio(livello, quanti, dalPiano) {
     let es = Store.def().gram;
-    if (livello !== 'tutti') es = es.filter(e => e.livello === livello);
+    if (livello && livello !== 'tutti' && livello !== 'piano') {
+      es = es.filter(e => e.livello === livello);
+    }
     if (!es.length) { U.brindisi('Nessun esercizio a questo livello'); return UI.grammatica(); }
 
-    /* prima quelli mai fatti o sbagliati di recente */
-    const peso = e => {
-      const d = l.gram[e.id];
-      if (!d) return 0;
-      if (d.ko > d.ok) return 1;
-      return 2 + (d.ok || 0);
+    UI.sessG = {
+      lista: Srs.scegli(es, quanti || 8), i: 0, giuste: 0,
+      risposto: false, dalPiano: !!dalPiano,
     };
-    const lista = U.mescola(es).sort((a, b) => peso(a) - peso(b)).slice(0, 8);
-
-    UI.sessG = { lista, i: 0, giuste: 0, risposto: false };
-    App.indietro = () => { UI.sessG = null; UI.grammatica(); };
+    App.indietro = () => { UI.sessG = null; dalPiano ? UI.casa() : UI.grammatica(); };
     UI.disegnaGrammatica();
   },
 
   disegnaGrammatica() {
     const S = UI.sessG;
     if (!S) return;
-    if (S.i >= S.lista.length) return UI.fineGenerica('Grammatica', S.giuste, S.lista.length, () => UI.grammatica());
+    if (S.i >= S.lista.length) {
+      const g = S.giuste, t = S.lista.length, dp = S.dalPiano;
+      UI.sessG = null;
+      const s = UI.pulisci();
+      UI.titolo('Fatto'); App.indietro = null;
+      return UI.schermataFine(s, {
+        perc: t ? Math.round(g / t * 100) : 0,
+        titolo: `${g} su ${t}`, sotto: 'Grammatica',
+        dalPiano: dp, ancora: () => UI.grammaticaEsercizio('tutti'),
+      });
+    }
 
     const s = UI.pulisci();
     UI.titolo('Grammatica');
@@ -903,8 +1351,7 @@ const UI = {
           ${e.tipo === 'ordina' ? 'metti in ordine' : e.tipo === 'scrivi' ? 'scrivi la forma giusta' : 'completa la frase'}</div>
         <div id="testa" style="font-size:19px;font-weight:700;line-height:1.5"></div>
       </div>
-      <div id="corpo"></div>
-    `;
+      <div id="corpo"></div>`;
 
     const testa = U.q('#testa', s);
     const corpo = U.q('#corpo', s);
@@ -920,8 +1367,10 @@ const UI = {
     if (giusto) d.ok++; else d.ko++;
     d.ultima = U.oggi();
     l.gram[e.id] = d;
+    Srs.autoVoto(e.id, giusto);
     if (giusto) { UI.sessG.giuste++; Store.segna({ xp: DB.XP.grammatica }); }
-    else Store.salva();
+    else Store.segna({ xp: 1 });
+    Piano.registra('gram', 1);
   },
 
   gramScelta(corpo, e) {
@@ -947,14 +1396,15 @@ const UI = {
 
   gramOrdina(corpo, e) {
     const S = UI.sessG;
-    const parole = e.giusta.split(' ');
     const vassoio = U.el('div', { class: 'vassoio' });
     const banco = U.el('div', { class: 'tessere' });
     corpo.appendChild(vassoio);
     corpo.appendChild(banco);
 
     const scelte = [];
-    const disegnaBanco = disponibili => {
+    const disponibili = U.mescola(e.giusta.split(' '));
+
+    const disegnaBanco = () => {
       banco.innerHTML = '';
       disponibili.forEach((p, idx) => {
         const t = U.el('button', { class: 'tessera' }, p);
@@ -962,8 +1412,7 @@ const UI = {
           if (S.risposto) return;
           scelte.push(p);
           disponibili.splice(idx, 1);
-          disegnaVassoio();
-          disegnaBanco(disponibili);
+          disegnaVassoio(); disegnaBanco();
         });
         banco.appendChild(t);
       });
@@ -976,14 +1425,12 @@ const UI = {
           if (S.risposto) return;
           scelte.splice(idx, 1);
           disponibili.push(p);
-          disegnaVassoio();
-          disegnaBanco(disponibili);
+          disegnaVassoio(); disegnaBanco();
         });
         vassoio.appendChild(t);
       });
     };
-    const disponibili = U.mescola(parole);
-    disegnaBanco(disponibili);
+    disegnaBanco();
 
     const b = U.el('button', { class: 'bottone' }, 'Controlla');
     b.addEventListener('click', () => {
@@ -1032,13 +1479,10 @@ const UI = {
       html: `<b>${giusto ? '✅ Giusto' : '❌ La risposta era: ' + U.esc(rispostaGiusta)}</b>
              <div>${U.esc(e.spiega)}</div>`,
     }));
-    if (!giusto && e.tipo !== 'scrivi') {
+    if (e.tipo !== 'scrivi') {
+      const frase = e.tipo === 'ordina' ? e.giusta : e.domanda.replace('___', e.opzioni[e.giusta]);
       const ascolta = U.el('button', { class: 'bottone fantasma' }, '🔊 Ascolta la frase giusta');
-      ascolta.addEventListener('click', () => {
-        const frase = e.tipo === 'ordina' ? e.giusta
-          : e.domanda.replace('___', e.opzioni[e.giusta]);
-        Voce.di(frase, Store.def().tag);
-      });
+      ascolta.addEventListener('click', () => Voce.di(frase, Store.def().tag));
       corpo.appendChild(ascolta);
     }
     const avanti = U.el('button', { class: 'bottone' }, S.i + 1 >= S.lista.length ? 'Finisci' : 'Avanti ›');
@@ -1048,55 +1492,45 @@ const UI = {
   },
 
   /* =========================================================
-     FINE generica per ascolto e grammatica
-     ========================================================= */
-  fineGenerica(nome, giuste, totale, ritorno) {
-    const s = UI.pulisci();
-    UI.titolo('Fatto');
-    UI.sessA = null; UI.sessG = null;
-    App.indietro = null;
-    const perc = totale ? Math.round(giuste / totale * 100) : 0;
-    s.innerHTML = `
-      <div class="festa">
-        <div class="grande">${perc >= 80 ? '🎉' : perc >= 50 ? '💪' : '🌱'}</div>
-        <h2>${giuste} su ${totale}</h2>
-        <div class="muto">${nome} · ${perc}% di risposte giuste</div>
-      </div>
-      <button class="bottone" id="ancora">Un altro giro</button>
-      <button class="bottone calmo" id="basta">Torna alla casa</button>
-    `;
-    U.q('#ancora', s).addEventListener('click', ritorno);
-    U.q('#basta', s).addEventListener('click', () => UI.casa());
-  },
-
-  /* =========================================================
-     SCELTA DELLA LINGUA
+     LINGUE
      ========================================================= */
   lingue() {
     const s = UI.pulisci();
     UI.titolo('Lingue');
     App.indietro = () => UI.casa();
+    const attive = new Set(Piano.lingueAttive());
 
     s.innerHTML = `<div class="muto-s" style="margin-bottom:12px">
-      I progressi di ogni lingua sono separati: puoi passare dall'una all'altra quando vuoi.</div>
-      <div id="lista"></div>`;
+      Tocca una lingua per studiarla adesso. L'interruttore decide se entra nel
+      piano quotidiano: i progressi restano separati in ogni caso.</div>
+      <div id="lista"></div>
+      <div id="consiglio"></div>`;
 
     const lista = U.q('#lista', s);
     DB.ordine.forEach(cod => {
       const def = DB.lingue[cod];
       const r = Srs.riepilogo(cod);
       const l = Store.stato.lingue[cod];
-      const attiva = cod === Store.cod();
-      const b = U.el('button', { class: 'lingua-riga' + (attiva ? ' scelta' : '') }, [
+      const corrente = cod === Store.cod();
+
+      const inter = U.el('div', { class: 'interruttore' + (attive.has(cod) ? ' acceso' : '') });
+      inter.addEventListener('click', ev => {
+        ev.stopPropagation();
+        Piano.attiva(cod, !attive.has(cod));
+        UI.lingue();
+      });
+
+      const b = U.el('button', { class: 'lingua-riga' + (corrente ? ' scelta' : '') }, [
         U.el('span', { class: 'band' }, def.bandiera),
         U.el('span', { class: 'cresci' }, [
-          U.el('div', { style: 'font-weight:700;font-size:17px' }, def.nome),
+          U.el('div', { style: 'font-weight:700;font-size:17px' },
+            def.nome + (corrente ? ' · in corso' : '')),
           U.el('div', { class: 'muto-s' },
-            `${r.sapute} sapute · ${r.dovute} da ripassare · ${l.xp} punti`),
+            `${l.partenza} · ${r.sapute} sapute · ${r.dovute} da ripassare · ${l.xp} punti`),
           U.el('div', { class: 'barra-prog sottile', style: 'margin-top:8px',
             html: `<i style="width:${Math.round((r.sapute + r.imparo * 0.4) / Math.max(1, r.totale) * 100)}%"></i>` }),
         ]),
-        U.el('span', { class: 'frecc' }, attiva ? '✓' : '›'),
+        inter,
       ]);
       b.addEventListener('click', () => {
         Store.cambiaLingua(cod);
@@ -1106,6 +1540,11 @@ const UI = {
       });
       lista.appendChild(b);
     });
+
+    const c = Piano.consiglio();
+    if (c) U.q('#consiglio', s).innerHTML =
+      `<div class="scheda" style="border-color:#4a2a5a;background:rgba(167,139,250,.08)">
+        <b>💡 Un consiglio</b><div class="muto-s" style="margin-top:6px">${c}</div></div>`;
   },
 
   /* =========================================================
@@ -1120,13 +1559,18 @@ const UI = {
     const def = Store.def();
 
     s.innerHTML = `
-      <h2 class="sezione">Obiettivo giornaliero</h2>
+      <h2 class="sezione">Tempo al giorno</h2>
+      <div class="scheda" id="ritmi"></div>
+
+      <h2 class="sezione">Livello di ${def.nome}</h2>
       <div class="scheda">
-        <div class="riga"><div class="cresci">Carte al giorno</div>
-          <b id="v-ob" style="font-size:19px">${imp.obiettivo}</b></div>
-        <input type="range" id="ob" min="5" max="60" step="5" value="${imp.obiettivo}" style="width:100%;margin-top:10px">
-        <div class="muto-s">Meglio 15 minuti tutti i giorni che due ore la domenica.</div>
+        <div class="muto-s" style="margin-bottom:10px">Da qui in su vengono pescate le parole nuove.</div>
+        <div id="livelli-part" style="display:flex;gap:7px"></div>
+        <button class="bottone fantasma" id="rifai-test">🧭 Rifai il test di piazzamento</button>
       </div>
+
+      <h2 class="sezione">Come farti le domande</h2>
+      <div class="scheda" id="versi"></div>
 
       <h2 class="sezione">Voce</h2>
       <div class="scheda">
@@ -1147,30 +1591,55 @@ const UI = {
           <div class="interruttore ${imp.mostraIPA ? 'acceso' : ''}"></div></div>
       </div>
 
-      <h2 class="sezione">Come farti le domande</h2>
-      <div class="scheda" id="versi"></div>
-
-      <h2 class="sezione">Livello di ${def.nome}</h2>
-      <div class="scheda">
-        <div class="muto-s" style="margin-bottom:10px">Da qui in su vengono pescate le parole nuove.</div>
-        <div id="livelli-part" style="display:flex;gap:7px"></div>
-      </div>
-
       <h2 class="sezione">Dati</h2>
       <div class="scheda">
-        <div class="muto-s">Tutto è salvato solo su questo dispositivo. Build ${DB.BUILD}.</div>
+        <div class="muto-s">Tutto è salvato solo su questo dispositivo. Versione ${DB.BUILD}.</div>
         <button class="bottone calmo" id="aggiorna">🔄 Cerca aggiornamenti</button>
         <button class="bottone fantasma" id="esporta">⬇︎ Salva una copia dei progressi</button>
         <button class="bottone fantasma" id="azzera" style="color:var(--no);border-color:#5a2a2a">Azzera ${def.nome}</button>
-      </div>
-    `;
+      </div>`;
 
-    /* obiettivo */
-    const ob = U.q('#ob', s);
-    ob.addEventListener('input', () => { U.q('#v-ob', s).textContent = ob.value; });
-    ob.addEventListener('change', () => { imp.obiettivo = +ob.value; Store.salva(); });
+    /* ritmo */
+    const ritmi = U.q('#ritmi', s);
+    DB.ritmi.forEach(r => {
+      const b = U.el('button', { class: 'opzione' + (imp.minuti === r.min ? ' giusta' : '') }, [
+        U.el('div', {}, `${r.tit} — ${r.sot}`),
+        U.el('div', { class: 'muto-s', style: 'font-weight:400' },
+          `${r.parole} parole · ${r.ascolto} ascolti · ${r.voce} letture · ${r.gram} esercizi`),
+      ]);
+      b.addEventListener('click', () => { imp.minuti = r.min; Store.salva(); UI.impostazioni(); });
+      ritmi.appendChild(b);
+    });
 
-    /* velocità */
+    /* livello di partenza */
+    const lp = U.q('#livelli-part', s);
+    DB.livelli.forEach(liv => {
+      const b = U.el('button', {
+        class: 'opzione centro' + (l.partenza === liv ? ' giusta' : ''),
+        style: 'margin:0;padding:10px 4px;font-size:14px',
+      }, liv);
+      b.addEventListener('click', () => { l.partenza = liv; Store.salva(); UI.impostazioni(); });
+      lp.appendChild(b);
+    });
+    U.q('#rifai-test', s).addEventListener('click', () => UI.test());
+
+    /* verso delle domande */
+    const versi = U.q('#versi', s);
+    [
+      { v: 'misto', tit: 'Misto (consigliato)', sot: 'Riconosci, poi produci, poi ricostruisci nella frase' },
+      { v: 'lingua-it', tit: `${def.nome} → italiano`, sot: 'Più facile: riconoscimento' },
+      { v: 'it-lingua', tit: `Italiano → ${def.nome}`, sot: 'Più difficile: produzione' },
+      { v: 'cloze', tit: 'Sempre nella frase', sot: 'Il più difficile: ricostruisci dal contesto' },
+    ].forEach(o => {
+      const b = U.el('button', { class: 'opzione' + (imp.verso === o.v ? ' giusta' : '') }, [
+        U.el('div', {}, o.tit),
+        U.el('div', { class: 'muto-s', style: 'font-weight:400' }, o.sot),
+      ]);
+      b.addEventListener('click', () => { imp.verso = o.v; Store.salva(); UI.impostazioni(); });
+      versi.appendChild(b);
+    });
+
+    /* voce */
     const vel = U.q('#vel', s);
     vel.addEventListener('input', () => { U.q('#v-vel', s).textContent = vel.value + '%'; });
     vel.addEventListener('change', () => { imp.velocitaVoce = +vel.value / 100; Store.salva(); });
@@ -1180,8 +1649,7 @@ const UI = {
     });
     const sv = U.q('#stato-voce', s);
     const v = Voce.vocePer(def.tag);
-    sv.textContent = v ? `Voce in uso: ${v.name}` :
-      'Nessuna voce installata per questa lingua.';
+    sv.textContent = v ? `Voce in uso: ${v.name}` : 'Nessuna voce installata per questa lingua.';
     const avv = UI.avvisoVoce();
     if (avv) sv.parentNode.insertAdjacentElement('afterend', avv);
 
@@ -1196,32 +1664,6 @@ const UI = {
     };
     inter('#r-auto', 'audioAuto');
     inter('#r-ipa', 'mostraIPA');
-
-    /* verso delle domande */
-    const versi = U.q('#versi', s);
-    [
-      { v: 'misto', tit: 'Misto (consigliato)', sot: 'Prima riconosci, poi produci' },
-      { v: 'lingua-it', tit: `${def.nome} → italiano`, sot: 'Più facile: riconoscimento' },
-      { v: 'it-lingua', tit: `Italiano → ${def.nome}`, sot: 'Più difficile: produzione' },
-    ].forEach(o => {
-      const b = U.el('button', { class: 'opzione' + (imp.verso === o.v ? ' giusta' : '') }, [
-        U.el('div', {}, o.tit),
-        U.el('div', { class: 'muto-s', style: 'font-weight:400' }, o.sot),
-      ]);
-      b.addEventListener('click', () => { imp.verso = o.v; Store.salva(); UI.impostazioni(); });
-      versi.appendChild(b);
-    });
-
-    /* livello di partenza */
-    const lp = U.q('#livelli-part', s);
-    DB.livelli.forEach(liv => {
-      const b = U.el('button', {
-        class: 'opzione centro' + (l.partenza === liv ? ' giusta' : ''),
-        style: 'margin:0;padding:10px 4px;font-size:14px',
-      }, liv);
-      b.addEventListener('click', () => { l.partenza = liv; Store.salva(); UI.impostazioni(); });
-      lp.appendChild(b);
-    });
 
     /* dati */
     U.q('#aggiorna', s).addEventListener('click', () => App.cercaAggiornamenti());

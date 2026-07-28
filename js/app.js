@@ -28,6 +28,9 @@ const App = {
   vai(nome) {
     const fn = App.schermate[nome];
     if (!fn) return;
+    /* finché non hai scelto lingua e livello non si va da nessuna parte:
+       l'avvio guidato è il primo passo obbligato */
+    if (!Store.stato.avviato) return UI.avvio('lingua');
     App.tab = nome;
     U.qq('#barra-basso .tab').forEach(b =>
       b.classList.toggle('attiva', b.dataset.vai === nome));
@@ -70,19 +73,23 @@ const App = {
 
     App.vai('casa');
     App.registraSW();
-    App.messaggioBenvenuto();
-  },
-
-  /* la prima volta spiego in due righe come funziona */
-  messaggioBenvenuto() {
-    if (localStorage.getItem('poliglotta.benvenuto')) return;
-    localStorage.setItem('poliglotta.benvenuto', '1');
-    setTimeout(() => U.brindisi('Benvenuto! Parti da "Ripasso del giorno" 👇', 4200), 700);
   },
 
   /* ---------- funziona anche senza internet ---------- */
+  /* in locale è meglio senza: il service worker servirebbe i file vecchi
+     dalla cache e ogni modifica sembrerebbe non avere effetto */
+  inSviluppo() {
+    return ['localhost', '127.0.0.1'].indexOf(location.hostname) >= 0;
+  },
+
   registraSW() {
     if (!('serviceWorker' in navigator)) return;
+    if (App.inSviluppo()) {
+      navigator.serviceWorker.getRegistrations()
+        .then(rs => rs.forEach(r => r.unregister()))
+        .catch(() => {});
+      return;
+    }
     navigator.serviceWorker.register('sw.js').catch(() => {});
     /* quando il service worker nuovo prende il controllo, ricarico una volta
        sola così l'app passa davvero alla versione appena scaricata */

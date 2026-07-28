@@ -312,4 +312,45 @@ h2.sezione:first-child { margin-top: 4px; }
 .interruttore.acceso { background: var(--accento-cupo); border-color: var(--accento); }
 .interruttore.acceso::after { left: 25px; background: var(--accento); }
 
+/* ---------- anello di completamento della giornata ---------- */
+.anello { flex: none; }
+.anello-torta {
+  width: 62px; height: 62px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; transition: background .4s ease;
+}
+.anello-torta::before {
+  content: ""; position: absolute; inset: 6px;
+  background: #16324a; border-radius: 50%;
+}
+.anello-torta > span {
+  position: relative; font-size: 15px; font-weight: 800; letter-spacing: -.3px;
+}
+
+/* ---------- striscia delle lingue attive ---------- */
+.striscia {
+  display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px;
+  scrollbar-width: none;
+}
+.striscia::-webkit-scrollbar { display: none; }
+.chip-lingua {
+  flex: none; display: inline-flex; align-items: center; gap: 7px;
+  background: var(--pannello); border: 1px solid var(--bordo);
+  border-radius: 999px; padding: 7px 13px 7px 10px;
+  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+}
+.chip-lingua.scelta { border-color: var(--accento); background: var(--pannello-2); }
+.mini-anello {
+  width: 15px; height: 15px; border-radius: 50%; position: relative;
+}
+.mini-anello::before {
+  content: ""; position: absolute; inset: 3.5px;
+  background: var(--pannello); border-radius: 50%;
+}
+.chip-lingua.scelta .mini-anello::before { background: var(--pannello-2); }
+
+/* ---------- passo del piano già fatto ---------- */
+.piastra .pallino.fatto { background: var(--ok); color: #05291d; }
+.piastra.spenta { opacity: .55; }
+
 .nascosto { display: none !important; }

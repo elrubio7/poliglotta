@@ -219,7 +219,7 @@ DB.reg({
         { t: 'sensitive', it: 'sensibile', ipa: 'ˈsensətɪv', ex: 'This is a sensitive topic.', exIt: 'È un argomento delicato.' },
         { t: 'to pretend', it: 'fingere (NON pretendere)', ipa: 'prɪˈtend', ex: 'Stop pretending you know.', exIt: 'Smetti di fingere di sapere.' },
         { t: 'to attend', it: 'partecipare (NON attendere)', ipa: 'əˈtend', ex: 'I attended the conference.', exIt: 'Ho partecipato alla conferenza.' },
-        { t: 'confident', it: 'sicuro (NON confidente)', ipa: 'ˈkɒnfɪdənt', ex: 'I am confident it will work.', exIt: 'Sono sicuro che funzionerà.' },
+        { t: 'to demand', it: 'esigere (NON domandare)', ipa: 'dɪˈmɑːnd', ex: 'They demanded an explanation.', exIt: 'Hanno preteso una spiegazione.' },
         { t: 'library', it: 'biblioteca (NON libreria)', ipa: 'ˈlaɪbrəri', ex: 'She works in a library.', exIt: 'Lavora in una biblioteca.' },
         { t: 'factory', it: 'fabbrica (NON fattoria)', ipa: 'ˈfæktəri', ex: 'The factory closed last year.', exIt: 'La fabbrica ha chiuso l\'anno scorso.' },
         { t: 'argument', it: 'litigio; argomentazione', ipa: 'ˈɑːɡjumənt', ex: 'They had a big argument.', exIt: 'Hanno avuto un grosso litigio.' },

@@ -20,7 +20,7 @@ const Store = {
       xp: 0,
       streak: 0,
       ultimoGiorno: null,
-      unitaSbloccate: 1, // quante unità di vocabolario sono aperte
+      giorniCompleti: 0,  // giornate in cui hai finito tutto il piano
     };
   },
 
@@ -29,12 +29,14 @@ const Store = {
       versione: 1,
       linguaAttiva: 'en',
       creato: U.oggi(),
+      avviato: false,         // ha già fatto la scelta iniziale di lingua e livello?
       impostazioni: {
-        obiettivo: 20,        // carte al giorno
+        minuti: 20,           // quanto tempo al giorno: decide la taglia del piano
+        lingueAttive: null,   // quali lingue segui in questo periodo
         velocitaVoce: 0.85,   // 0.5 - 1.2
         mostraIPA: true,
         audioAuto: true,      // pronuncia da sola la parola quando compare
-        verso: 'misto',       // 'lingua-it' | 'it-lingua' | 'misto'
+        verso: 'misto',       // 'lingua-it' | 'it-lingua' | 'cloze' | 'misto'
       },
       lingue: {},
     };
@@ -65,6 +67,15 @@ const Store = {
     const imp = Store.nuovoStato().impostazioni;
     s.impostazioni = Object.assign({}, imp, s.impostazioni || {});
     if (!DB.lingue[s.linguaAttiva]) s.linguaAttiva = DB.ordine[0];
+
+    /* chi usava già la versione 1 non deve rifare la scelta iniziale:
+       se ha dei progressi, do per scontato che sia già partito */
+    if (s.avviato === undefined) {
+      s.avviato = DB.ordine.some(c => s.lingue[c] && s.lingue[c].xp > 0);
+    }
+    if (!s.impostazioni.lingueAttive || !s.impostazioni.lingueAttive.length) {
+      s.impostazioni.lingueAttive = [s.linguaAttiva];
+    }
 
     Store.stato = s;
     return s;
