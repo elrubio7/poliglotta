@@ -445,6 +445,36 @@ const UI = {
       }));
     }
 
+    /* Quando i progressi cominciano a valere qualcosa, ricordo la copia di
+       sicurezza: perdere mesi di lavoro perché si cambia telefono sarebbe
+       il modo peggiore di smettere. */
+    const promemoria = UI.promemoriaBackup();
+    if (promemoria) {
+      const box = U.el('div', {
+        class: 'scheda', style: 'border-color:#5a4a1f;background:rgba(255,204,77,.08)',
+        html: `<b>💾 Metti al sicuro i progressi</b>
+               <div class="muto-s" style="margin-top:6px">${promemoria}</div>`,
+      });
+      const b = U.el('button', { class: 'bottone calmo' }, '⬇︎ Salva una copia adesso');
+      b.addEventListener('click', () => { App.esporta(); UI.casa(); });
+      box.appendChild(b);
+      U.q('#avviso', s).appendChild(box);
+    }
+  },
+
+  /* null se non c'è niente da ricordare */
+  promemoriaBackup() {
+    const punti = DB.ordine.reduce((n, c) => n + (Store.stato.lingue[c].xp || 0), 0);
+    if (punti < 300) return null;                     // troppo presto: sarebbe solo rumore
+    const ub = Store.stato.ultimoBackup;
+    if (!ub) {
+      return 'Hai accumulato ' + punti + ' punti e non hai ancora una copia di sicurezza. ' +
+             'Vivono solo in questo browser: bastano un "cancella dati di navigazione" o un cambio di telefono per perderli.';
+    }
+    const giorni = U.giorniTra(ub, U.oggi());
+    if (giorni < 30) return null;
+    return `L'ultima copia dei progressi è di ${giorni} giorni fa. Da allora hai studiato parecchio.`;
+
     /* --- altro --- */
     const altro = U.q('#altro', s);
     [
@@ -1591,11 +1621,23 @@ const UI = {
           <div class="interruttore ${imp.mostraIPA ? 'acceso' : ''}"></div></div>
       </div>
 
-      <h2 class="sezione">Dati</h2>
+      <h2 class="sezione">I tuoi progressi</h2>
       <div class="scheda">
-        <div class="muto-s">Tutto è salvato solo su questo dispositivo. Versione ${DB.BUILD}.</div>
+        <div class="muto-s">
+          I progressi si salvano <b>da soli a ogni risposta</b>, dentro questo browser
+          e questo dispositivo. Non serve nessun account e niente esce da qui.
+          <br><br>Si perdono solo se cancelli i dati di navigazione, disinstalli l'app
+          o cambi telefono: per quello serve una copia di sicurezza.
+        </div>
+        <div class="muto-s" id="stato-dati" style="margin-top:10px"></div>
+        <button class="bottone calmo" id="esporta">⬇︎ Salva una copia dei progressi</button>
+        <button class="bottone fantasma" id="importa">⬆︎ Ricarica una copia salvata</button>
+      </div>
+
+      <h2 class="sezione">App</h2>
+      <div class="scheda">
+        <div class="muto-s">Versione ${DB.BUILD}.</div>
         <button class="bottone calmo" id="aggiorna">🔄 Cerca aggiornamenti</button>
-        <button class="bottone fantasma" id="esporta">⬇︎ Salva una copia dei progressi</button>
         <button class="bottone fantasma" id="azzera" style="color:var(--no);border-color:#5a2a2a">Azzera ${def.nome}</button>
       </div>`;
 
@@ -1667,7 +1709,24 @@ const UI = {
 
     /* dati */
     U.q('#aggiorna', s).addEventListener('click', () => App.cercaAggiornamenti());
-    U.q('#esporta', s).addEventListener('click', () => App.esporta());
+    U.q('#esporta', s).addEventListener('click', () => { App.esporta(); UI.impostazioni(); });
+    U.q('#importa', s).addEventListener('click', () => App.importa());
+
+    /* riga di stato: ultima copia + protezione della memoria */
+    const sd = U.q('#stato-dati', s);
+    const ub = Store.stato.ultimoBackup;
+    const giorni = ub ? U.giorniTra(ub, U.oggi()) : null;
+    const testoBackup = !ub
+      ? '⚠️ Non hai mai salvato una copia.'
+      : giorni === 0 ? '✅ Ultima copia: oggi.'
+      : `Ultima copia: ${giorni} ${U.plurale(giorni, 'giorno', 'giorni')} fa.` + (giorni > 30 ? ' Sarebbe ora di rifarla.' : '');
+    sd.textContent = testoBackup;
+    App.statoMemoria().then(protetta => {
+      if (protetta === null) return;
+      sd.textContent = testoBackup + (protetta
+        ? ' Memoria protetta: il browser non cancellerà i dati per fare spazio.'
+        : ' Il browser potrebbe cancellare i dati se resta a corto di spazio: tieni una copia da parte.');
+    });
     U.q('#azzera', s).addEventListener('click', () => {
       if (confirm(`Cancellare tutti i progressi di ${def.nome}? Non si torna indietro.`)) {
         Store.azzeraLingua(Store.cod());

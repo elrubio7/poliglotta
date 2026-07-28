@@ -73,6 +73,7 @@ const App = {
 
     App.vai('casa');
     App.registraSW();
+    App.proteggiDati();
   },
 
   /* ---------- funziona anche senza internet ---------- */
@@ -116,6 +117,8 @@ const App = {
   /* ---------- copia di sicurezza dei progressi ---------- */
   esporta() {
     try {
+      Store.stato.ultimoBackup = U.oggi();
+      Store.salva();
       const blob = new Blob([Store.esporta()], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = U.el('a', { href: url, download: `poliglotta-${U.oggi()}.json` });
@@ -123,10 +126,62 @@ const App = {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 3000);
-      U.brindisi('Copia salvata');
+      U.brindisi('Copia salvata nei Download');
     } catch (e) {
       U.brindisi('Non sono riuscito a salvare il file');
     }
+  },
+
+  /* Ricarica una copia salvata: sostituisce TUTTO quello che c'è ora,
+     quindi prima faccio vedere cosa contiene il file e chiedo conferma. */
+  importa() {
+    const scelta = U.el('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+    document.body.appendChild(scelta);
+    scelta.addEventListener('change', () => {
+      const file = scelta.files && scelta.files[0];
+      if (!file) { scelta.remove(); return; }
+      const lettore = new FileReader();
+      lettore.onload = () => {
+        try {
+          const s = JSON.parse(String(lettore.result));
+          if (!s || !s.lingue) throw new Error('formato');
+          const riassunto = DB.ordine
+            .filter(c => s.lingue[c])
+            .map(c => `${DB.lingue[c].nome}: ${s.lingue[c].xp || 0} punti`)
+            .join('\n');
+          const ok = confirm(
+            'Il file contiene:\n\n' + riassunto +
+            '\n\nRicaricandolo sostituisci tutti i progressi attuali di questo dispositivo. Procedo?');
+          if (!ok) { scelta.remove(); return; }
+          Store.importa(String(lettore.result));
+          U.q('#btn-lingua').textContent = Store.def().bandiera;
+          U.brindisi('Progressi ripristinati ✅', 3000);
+          App.vai('casa');
+        } catch (e) {
+          alert('Non è un file di Poliglotta valido.');
+        }
+        scelta.remove();
+      };
+      lettore.onerror = () => { alert('Non sono riuscito a leggere il file.'); scelta.remove(); };
+      lettore.readAsText(file);
+    });
+    scelta.click();
+  },
+
+  /* Chiedo al browser di NON buttare via i dati quando ha bisogno di spazio.
+     Senza questo, iOS in particolare può cancellare tutto dopo settimane di
+     inattività. Se l'utente dice di no, pazienza: si continua lo stesso. */
+  proteggiDati() {
+    if (!navigator.storage || !navigator.storage.persist) return;
+    navigator.storage.persisted()
+      .then(gia => (gia ? true : navigator.storage.persist()))
+      .catch(() => {});
+  },
+
+  /* stato della memoria, per la schermata impostazioni */
+  statoMemoria() {
+    if (!navigator.storage || !navigator.storage.persisted) return Promise.resolve(null);
+    return navigator.storage.persisted().catch(() => null);
   },
 };
 

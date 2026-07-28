@@ -145,6 +145,22 @@ Chiave unica `poliglotta.stato.v1`.
 azzerare i progressi. Chi arrivava dalla 1.0 con dei punti viene considerato
 `avviato` e non rivede la schermata iniziale.
 
+### Copia di sicurezza
+
+`Store.esporta()` / `Store.importa()` scrivono e leggono l'intero stato in JSON
+(pochi KB). `App.esporta()` lo scarica come file e segna `ultimoBackup`;
+`App.importa()` apre un selettore di file, **mostra cosa contiene** e chiede
+conferma prima di sostituire tutto. `Store.importa()` rifiuta qualunque JSON
+senza il campo `lingue`, quindi un file sbagliato non può distruggere i dati.
+
+Nella 2.0 l'esportazione esisteva ma **non c'era nessun bottone per
+reimportare**: il backup era inutile. Corretto nella 2.1.
+
+All'avvio `App.proteggiDati()` chiama `navigator.storage.persist()`: senza,
+iOS in particolare può cancellare `localStorage` dopo settimane di inattività.
+La casa mostra un promemoria quando i punti totali superano 300 e non c'è una
+copia recente (mai fatta, o più vecchia di 30 giorni).
+
 ## Voce (`js/speech.js`)
 
 - **Sintesi**: si preferisce una voce `localService` con la sigla esatta. Se non

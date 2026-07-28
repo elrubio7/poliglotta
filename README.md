@@ -69,6 +69,26 @@ su più lingue nuove l'app ti avvisa: spagnolo e francese si somigliano abbastan
 da confondersi. Il consiglio è una lingua di mantenimento tutti i giorni più una
 sola lingua nuova alla volta.
 
+## Dove finiscono i progressi
+
+Si salvano **da soli a ogni risposta**, dentro il browser del dispositivo che
+stai usando. Nessun account, nessun server, niente che esca da lì. Il rovescio
+della medaglia è che sono legati a quel browser: Chrome e Safari sullo stesso
+telefono hanno progressi separati, e il telefono nuovo parte da zero.
+
+Si perdono solo se **cancelli i dati di navigazione**, disinstalli l'app o cambi
+dispositivo. Per quei casi, in *Impostazioni › I tuoi progressi*:
+
+- **Salva una copia** scarica un file `poliglotta-AAAA-MM-GG.json` (pochi KB) con
+  tutto: scadenze dei ripassi, livelli, punti, serie di giorni, impostazioni.
+- **Ricarica una copia** rimette tutto al suo posto su un altro dispositivo. Ti
+  mostra prima cosa contiene il file e chiede conferma, perché sostituisce i
+  progressi presenti.
+
+All'avvio l'app chiede anche al browser di **non cancellare i dati** per fare
+spazio (`navigator.storage.persist`), e quando i punti cominciano ad accumularsi
+ti ricorda da sola di fare una copia.
+
 ## Se la voce ha l'accento italiano
 
 Vuol dire che nel dispositivo manca la voce di quella lingua e il browser ripiega
