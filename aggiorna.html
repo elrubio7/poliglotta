@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Poliglotta — sblocca l'aggiornamento</title>
+<!-- ============================================================
+     Pagina di soccorso.
+
+     Serve quando sul telefono resta la versione vecchia: il service
+     worker installato in precedenza serviva i file dalla sua copia
+     locale e non chiedeva più niente al server, quindi l'app non si
+     aggiornava mai da sola.
+
+     Questo file NON esiste nella cache vecchia, quindi il service
+     worker testardo è costretto a farlo scaricare dalla rete: da qui
+     posso buttare via le copie vecchie e ripartire puliti.
+
+     Tocca solo le cache dei file. I progressi vivono in un'altra
+     cassetta (localStorage) e NON vengono sfiorati.
+     ============================================================ -->
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 20px;
+    background: #0b0f14; color: #e8eef6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.5; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; min-height: 100vh; text-align: center;
+  }
+  .scatola { max-width: 460px; width: 100%; }
+  h1 { font-size: 23px; margin: 16px 0 8px; letter-spacing: -.3px; }
+  p { color: #93a4b8; font-size: 15px; margin: 0 0 14px; }
+  .grande { font-size: 56px; line-height: 1; }
+  .passi {
+    background: #131a23; border: 1px solid #24303f; border-radius: 14px;
+    padding: 14px 16px; text-align: left; margin: 18px 0; font-size: 14.5px;
+  }
+  .passo { display: flex; gap: 10px; padding: 6px 0; color: #93a4b8; }
+  .passo b { color: #e8eef6; font-weight: 600; }
+  .passo .segno { width: 20px; flex: none; }
+  .fatto .segno { color: #38d39f; }
+  a.bottone, button {
+    display: block; width: 100%; padding: 15px 16px; margin-top: 10px;
+    background: #4cc2ff; color: #062231; border: none; border-radius: 10px;
+    font-weight: 800; font-size: 16px; font-family: inherit; text-decoration: none;
+  }
+  button.calmo { background: #1a232f; color: #e8eef6; border: 1px solid #24303f; }
+  .nota { font-size: 12.5px; color: #62748c; margin-top: 18px; }
+  .versione { font-family: ui-monospace, Menlo, Consolas, monospace; color: #4cc2ff; }
+</style>
+</head>
+<body>
+<div class="scatola">
+  <div class="grande" id="icona">🔄</div>
+  <h1 id="titolo">Sblocco l'aggiornamento…</h1>
+  <p id="sottotitolo">Ci vuole qualche secondo. Non chiudere la pagina.</p>
+
+  <div class="passi" id="passi">
+    <div class="passo" id="p1"><span class="segno">•</span><span>Rimuovo la vecchia copia dei file</span></div>
+    <div class="passo" id="p2"><span class="segno">•</span><span>Scarico la versione pubblicata</span></div>
+    <div class="passo" id="p3"><span class="segno">•</span><span>Riapro l'app aggiornata</span></div>
+  </div>
+
+  <div id="azioni"></div>
+  <p class="nota">I tuoi progressi non vengono toccati: vivono in un archivio separato
+  da quello dei file dell'app.</p>
+</div>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+function segna(id, testo) {
+  var r = $(id);
+  r.className = 'passo fatto';
+  r.querySelector('.segno').textContent = '✓';
+  if (testo) r.querySelector('span:last-child').textContent = testo;
+}
+
+function fallisci(messaggio) {
+  $('icona').textContent = '⚠️';
+  $('titolo').textContent = 'Non ci sono riuscito';
+  $('sottotitolo').textContent = messaggio;
+  var a = document.createElement('a');
+  a.className = 'bottone'; a.href = './'; a.textContent = 'Apri comunque l’app';
+  $('azioni').appendChild(a);
+}
+
+/* 1. via i service worker vecchi e le loro cache (NON i progressi) */
+function pulisci() {
+  var lavori = [];
+  if ('serviceWorker' in navigator) {
+    lavori.push(navigator.serviceWorker.getRegistrations()
+      .then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+      .catch(function () {}));
+  }
+  if (window.caches) {
+    lavori.push(caches.keys()
+      .then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); })
+      .catch(function () {}));
+  }
+  return Promise.all(lavori);
+}
+
+/* 2. controllo che il server risponda e leggo la versione pubblicata */
+function versionePubblicata() {
+  return fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.text(); })
+    .then(function (t) {
+      var m = t.match(/VERSIONE\s*=\s*'poliglotta-([\d.]+)'/);
+      return m ? m[1] : null;
+    });
+}
+
+pulisci()
+  .then(function () {
+    segna('p1', 'Vecchia copia rimossa');
+    return versionePubblicata();
+  })
+  .then(function (v) {
+    segna('p2', v ? 'Versione ' + v + ' pronta' : 'Versione pronta');
+    $('sottotitolo').innerHTML = v
+      ? 'Trovata la versione <span class="versione">' + v + '</span>.'
+      : 'File aggiornati trovati sul sito.';
+    segna('p3', 'Fatto');
+    $('icona').textContent = '✅';
+    $('titolo').textContent = 'Sbloccato';
+
+    var a = document.createElement('a');
+    a.className = 'bottone';
+    a.href = './?fresco=' + Date.now();
+    a.textContent = '▶︎ Apri Poliglotta aggiornata';
+    $('azioni').appendChild(a);
+
+    /* se resti fermo, ti ci porto io */
+    setTimeout(function () { location.replace('./?fresco=' + Date.now()); }, 2500);
+  })
+  .catch(function () {
+    fallisci('Controlla di avere connessione a internet e riprova a ricaricare questa pagina.');
+  });
+</script>
+</body>
+</html>

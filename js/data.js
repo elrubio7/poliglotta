@@ -22,7 +22,7 @@
 const DB = {
 
   /* alzalo a ogni rilascio: serve anche a sapere quando i contenuti cambiano */
-  BUILD: '2.2.0',
+  BUILD: '2.2.1',
 
   /* ordine in cui appaiono le lingue */
   ordine: ['en', 'es', 'de', 'fr'],

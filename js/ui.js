@@ -1652,6 +1652,10 @@ const UI = {
       <div class="scheda">
         <div class="muto-s">Versione ${DB.BUILD}.</div>
         <button class="bottone calmo" id="aggiorna">🔄 Cerca aggiornamenti</button>
+        <a class="bottone fantasma" href="aggiorna.html" style="text-align:center;text-decoration:none;display:block">
+          🆘 L'aggiornamento non arriva</a>
+        <div class="muto-s" style="margin-top:8px">Quest'ultimo forza la pulizia dei file vecchi.
+        Non tocca i progressi.</div>
         <button class="bottone fantasma" id="azzera" style="color:var(--no);border-color:#5a2a2a">Azzera ${def.nome}</button>
       </div>`;
 
