@@ -1,0 +1,16 @@
+{
+  "name": "Poliglotta — Inglese, Spagnolo, Tedesco, Francese",
+  "short_name": "Poliglotta",
+  "description": "Quattro lingue a 360 gradi: parole con ripetizione dilazionata, ascolto, pronuncia col microfono e grammatica.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Poliglotta — 4 lingue</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header id="testata">
+  <button id="btn-indietro" class="icona" aria-label="Indietro" hidden>‹</button>
+  <div id="titolo-schermata">Poliglotta</div>
+  <button id="btn-lingua" class="pill-lingua" aria-label="Cambia lingua">🇬🇧</button>
+</header>
+
+<main id="schermo" tabindex="-1"></main>
+
+<nav id="barra-basso">
+  <button data-vai="casa"       class="tab attiva"><span>🏠</span>Casa</button>
+  <button data-vai="vocabolario" class="tab"><span>🗂️</span>Parole</button>
+  <button data-vai="ascolto"    class="tab"><span>🎧</span>Ascolto</button>
+  <button data-vai="pronuncia"  class="tab"><span>🎙️</span>Voce</button>
+  <button data-vai="grammatica" class="tab"><span>📐</span>Grammatica</button>
+</nav>
+
+<div id="brindisi" class="brindisi" hidden></div>
+
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/data-en.js"></script>
+<script src="js/data-es.js"></script>
+<script src="js/data-de.js"></script>
+<script src="js/data-fr.js"></script>
+<script src="js/store.js"></script>
+<script src="js/srs.js"></script>
+<script src="js/speech.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
